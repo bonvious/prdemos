@@ -1,0 +1,19 @@
+version = 1
+revision = 3
+requires-python = ">=3.14"
+
+[[package]]
+name = "demo-analyzer"
+version = "0.1"
+source = { editable = "../pr-demo-analyzer" }
+
+[[package]]
+name = "prdemos"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "demo-analyzer" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "demo-analyzer", editable = "../pr-demo-analyzer" }]
