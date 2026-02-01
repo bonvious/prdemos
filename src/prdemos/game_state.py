@@ -23,6 +23,17 @@ class GameState:
                     name=p["ign"],
                     is_connected=True,
                 )
+        elif msg.type == "PLAYER_UPDATE":
+            for p in msg.data:
+                pid = p["id"]
+                if pid not in self.players:
+                    continue
+                player = self.players[pid]
+                if "team" in p:
+                    player["team"] = p["team"]
+                if "squad" in p:
+                    player["squad"] = p["squad"]
+
         elif msg.type == "PLAYER_REMOVE":
             pid = msg.data["id"]
             if pid in self.players:

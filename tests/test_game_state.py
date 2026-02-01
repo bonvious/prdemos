@@ -20,3 +20,11 @@ def test_player_remove_sets_disconnected():
     gs.handle(prdemos.Message(type="PLAYER_REMOVE", data={"id": 1}))
     assert gs.players[1]["is_connected"] is False
     assert gs.players[1]["name"] == "TestPlayer"
+
+
+def test_player_update_sets_team_and_squad():
+    gs = prdemos.GameState()
+    gs.handle(prdemos.Message(type="PLAYER_ADD", data=[{"id": 5, "ign": "Alice"}]))
+    gs.handle(prdemos.Message(type="PLAYER_UPDATE", data=[{"id": 5, "team": 2, "squad": 3}]))
+    assert gs.players[5]["team"] == 2
+    assert gs.players[5]["squad"] == 3
