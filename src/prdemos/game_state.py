@@ -1,13 +1,14 @@
 """Game state tracker for PR demos."""
 
-from dataclasses import dataclass
+from typing import TypedDict
 
 
-@dataclass
-class Player:
+class Player(TypedDict, total=False):
     id: int
     name: str
-    is_connected: bool = True
+    team: int
+    squad: int
+    is_connected: bool
 
 
 class GameState:
@@ -20,8 +21,9 @@ class GameState:
                 self.players[p["id"]] = Player(
                     id=p["id"],
                     name=p["ign"],
+                    is_connected=True,
                 )
         elif msg.type == "PLAYER_REMOVE":
             pid = msg.data["id"]
             if pid in self.players:
-                self.players[pid].is_connected = False
+                self.players[pid]["is_connected"] = False
