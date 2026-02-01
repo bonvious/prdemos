@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from typing import TypedDict
-from prdemos.reader import read, Message
+from prdemos.reader import Message
 
 
 class Player(TypedDict, total=False):
@@ -30,17 +30,12 @@ class Tick:
 
 
 class GameState:
-    def __init__(self, path=None):
+    def __init__(self, messages):
         self.players: dict[int, Player] = {}
         self.server: ServerInfo | None = None
-        self._messages = None
-        self._msg_iter = None
+        self._msg_iter = iter(messages)
         self._tick_number = 0
-
-        if path is not None:
-            self._messages = read(path)
-            self._msg_iter = iter(self._messages)
-            self._process_initial()
+        self._process_initial()
 
     def _process_initial(self):
         """Process messages until first TICK to build initial state."""
@@ -52,9 +47,6 @@ class GameState:
 
     def next(self) -> Tick:
         """Advance one tick. Process all messages until next TICK."""
-        if self._msg_iter is None:
-            raise StopIteration
-
         tick = Tick(number=self._tick_number)
         for msg in self._msg_iter:
             self.handle(msg)
