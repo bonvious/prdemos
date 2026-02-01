@@ -14,3 +14,8 @@ build-backend = "uv_build"
 
 [tool.uv.sources]
 demo-analyzer = { path = "../pr-demo-analyzer", editable = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.2",
+]
