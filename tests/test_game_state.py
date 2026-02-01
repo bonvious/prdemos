@@ -28,3 +28,16 @@ def test_player_update_sets_team_and_squad():
     gs.handle(prdemos.Message(type="PLAYER_UPDATE", data=[{"id": 5, "team": 2, "squad": 3}]))
     assert gs.players[5]["team"] == 2
     assert gs.players[5]["squad"] == 3
+
+
+def test_gamestate_from_file_has_initial_state():
+    game = prdemos.GameState(FIXTURE)
+    assert game.server is not None
+    assert len(game.players) > 0
+
+
+def test_gamestate_next_returns_tick():
+    game = prdemos.GameState(FIXTURE)
+    tick = game.next()
+    assert tick.number == 1
+    assert len(tick.messages) > 0
