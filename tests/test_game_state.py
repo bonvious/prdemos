@@ -49,3 +49,24 @@ def test_gamestate_next_returns_tick():
     tick = game.next()
     assert tick.number == 1
     assert len(tick.messages) > 0
+
+
+def test_kill_tracked():
+    msgs = [
+        prdemos.Message(type="PLAYER_ADD", data=[
+            {"id": 1, "ign": "Attacker"},
+            {"id": 2, "ign": "Victim"},
+        ]),
+        prdemos.Message(type="PLAYER_UPDATE", data=[
+            {"id": 1, "team": 1, "squad": 1},
+            {"id": 2, "team": 2, "squad": 1},
+        ]),
+        prdemos.Message(type="TICKS", data={"ticks": 1}),
+        prdemos.Message(type="KILL", data={"attacker": 1, "victim": 2, "weapon": "ak47"}),
+        prdemos.Message(type="TICKS", data={"ticks": 1}),
+    ]
+    game = prdemos.GameState(msgs)
+    game.next()  # process tick containing KILL
+    assert len(game.kills) == 1
+    assert game.kills[0]["attacker"] == 1
+    assert game.kills[0]["victim"] == 2

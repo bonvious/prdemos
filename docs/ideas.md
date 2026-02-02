@@ -1,0 +1,3 @@
+- Backwards iteration
+- Seek to tick
+- Clone state

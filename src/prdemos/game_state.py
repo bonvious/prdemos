@@ -33,6 +33,7 @@ class GameState:
     def __init__(self, messages):
         self.players: dict[int, Player] = {}
         self.server: ServerInfo | None = None
+        self.kills: list[dict] = []
         self._msg_iter = iter(messages)
         self._tick_number = 0
         self._process_initial()
@@ -96,6 +97,9 @@ class GameState:
                     player["team"] = p["team"]
                 if "squad" in p:
                     player["squad"] = p["squad"]
+
+        elif msg.type == "KILL":
+            self.kills.append(msg.data)
 
         elif msg.type == "PLAYER_REMOVE":
             pid = msg.data["id"]
