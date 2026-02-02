@@ -21,3 +21,9 @@ def test_kill_data_typed_dict():
     assert data["attacker"] == 1
     assert data["victim"] == 2
     assert data["weapon"] == "ak47"
+
+
+def test_revive_data_typed_dict():
+    data: prdemos.ReviveData = {"medic": 3, "patient": 7}
+    assert data["medic"] == 3
+    assert data["patient"] == 7

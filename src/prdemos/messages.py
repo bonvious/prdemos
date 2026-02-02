@@ -14,3 +14,8 @@ class KillData(TypedDict):
     attacker: int
     victim: int
     weapon: str
+
+
+class ReviveData(TypedDict):
+    medic: int
+    patient: int
