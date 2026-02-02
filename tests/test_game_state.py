@@ -82,3 +82,16 @@ def test_player_update_tracks_is_alive():
     game = prdemos.GameState(msgs)
     game.next()
     assert game.players[1]["is_alive"] is True
+
+
+def test_player_update_tracks_is_alive_false():
+    msgs = [
+        prdemos.Message(type="PLAYER_ADD", data=[{"id": 1, "ign": "Bob"}]),
+        prdemos.Message(type="PLAYER_UPDATE", data=[{"id": 1, "is_alive": True}]),
+        prdemos.Message(type="TICKS", data={"ticks": 1}),
+        prdemos.Message(type="PLAYER_UPDATE", data=[{"id": 1, "is_alive": False}]),
+        prdemos.Message(type="TICKS", data={"ticks": 1}),
+    ]
+    game = prdemos.GameState(msgs)
+    game.next()
+    assert game.players[1]["is_alive"] is False
