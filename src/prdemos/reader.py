@@ -1,14 +1,8 @@
 """Message-level demo reader."""
 
-from dataclasses import dataclass
 from demo_analyzer.helpers import open_demo
 from demo_analyzer.messages import type_to_serializer
-
-
-@dataclass
-class Message:
-    type: str
-    data: dict
+from prdemos.messages import Message
 
 
 def read(path: str, limit: int | None = None):

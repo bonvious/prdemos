@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from typing import TypedDict
-from prdemos.reader import Message
+from prdemos.messages import Message
 
 
 class Player(TypedDict, total=False):
