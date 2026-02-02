@@ -92,6 +92,28 @@ Currently using TypedDicts for entities (Player, Vehicle, etc.):
 - Easy to switch to dataclasses/slots later for performance
 - Plan to benchmark dict vs dataclass vs dataclass+slots later
 
+### Message typing
+
+Two layers:
+- `Message` (dataclass): universal container from `read()`, has `type: str` and `data: dict`
+- `KillData`, `ReviveData`, etc. (TypedDicts): type the `data` dict for specific message types
+
+Options considered:
+| Option | Pro | Con |
+|--------|-----|-----|
+| KillMessage as dataclass subclass of Message | isinstance dispatch, auto type field | Runtime overhead (63k msgs/demo), inconsistent with TypedDict entities |
+| KillMessage as TypedDict replacing Message | Zero overhead, flat access | No relation to Message base, needs type field (redundant) |
+| KillMessage as TypedDict wrapping KillData | Types whole message with nesting | Extra wrapper buys nothing — type string already tells you the shape |
+| **KillData as TypedDict for msg.data** | Zero overhead, no redundant type field, consistent with entity pattern | No runtime connection between type string and data shape |
+
+Decision: TypedDict for `data` only (KillData pattern). The `type` field already identifies the message — a separate KillMessage wrapper adds nothing. Naming: `XxxData` not `XxxMessage`, because it types the data payload, not the whole message.
+
+```python
+if msg.type == "KILL":
+    data: KillData = msg.data
+    data["attacker"]  # IDE autocomplete works
+```
+
 ## Architecture
 
 ```

@@ -16,9 +16,8 @@ def test_first_message_is_server_details():
     assert msg.data["server_name"] is not None
 
 
-def test_kill_message_has_typed_fields():
-    kill = prdemos.KillMessage(attacker=1, victim=2, weapon="ak47")
-    assert kill.type == "KILL"
-    assert kill.attacker == 1
-    assert kill.victim == 2
-    assert kill.weapon == "ak47"
+def test_kill_data_typed_dict():
+    data: prdemos.KillData = {"attacker": 1, "victim": 2, "weapon": "ak47"}
+    assert data["attacker"] == 1
+    assert data["victim"] == 2
+    assert data["weapon"] == "ak47"
