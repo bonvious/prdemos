@@ -10,6 +10,7 @@ class Player(TypedDict, total=False):
     name: str
     team: int
     squad: int
+    is_alive: bool
     is_connected: bool
 
 
@@ -97,6 +98,8 @@ class GameState:
                     player["team"] = p["team"]
                 if "squad" in p:
                     player["squad"] = p["squad"]
+                if "is_alive" in p:
+                    player["is_alive"] = p["is_alive"]
 
         elif msg.type == "KILL":
             self.kills.append(msg.data)
