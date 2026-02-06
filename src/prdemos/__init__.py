@@ -24,4 +24,6 @@ from prdemos.messages import (
     ProjAdd, ProjsAdd, ProjUpdate, ProjsUpdate, ProjRemove, ProjsRemove,
     # Meta
     ServerDetails, MapInfo, Ticks, RoundEnd,
+    # Other
+    UnknownMessage,
 )

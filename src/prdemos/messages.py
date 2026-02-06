@@ -330,6 +330,14 @@ class RoundEnd:
     pass
 
 
+# Unknown message (forward compatibility)
+
+@dataclass(slots=True)
+class UnknownMessage:
+    type_byte: int
+    payload: bytes
+
+
 # Union of all message types
 Message = (
     ServerDetails | DodList |
@@ -342,5 +350,6 @@ Message = (
     CachesAdd | CacheRemove | CachesReveal | IntelChange |
     ProjsUpdate | ProjsAdd | ProjsRemove |
     Revive | KitAllocated | SquadName | SLOrders |
-    RoundEnd | Ticks
+    RoundEnd | Ticks |
+    UnknownMessage
 )

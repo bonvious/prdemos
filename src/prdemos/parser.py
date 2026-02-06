@@ -19,8 +19,8 @@ from prdemos.messages import (
     ProjAdd, ProjsAdd, ProjUpdate, ProjsUpdate, ProjRemove, ProjsRemove,
     # Meta
     MapInfo, ServerDetails, Ticks, RoundEnd,
-    # Union type
-    Message,
+    # Other
+    UnknownMessage, Message,
 )
 
 
@@ -456,3 +456,5 @@ def parse(data: bytes) -> Iterator[Message]:
     for type_byte, payload_buf in parse_messages(data):
         if type_byte in MSG_PARSERS:
             yield MSG_PARSERS[type_byte](payload_buf)
+        else:
+            yield UnknownMessage(type_byte, payload_buf._data)
