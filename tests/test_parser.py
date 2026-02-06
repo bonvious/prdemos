@@ -1,8 +1,9 @@
 """Tests for native binary parser."""
 
 import struct
+import zlib
 from prdemos.parser import (
-    Buffer, parse_messages,
+    Buffer, parse_messages, parse,
     parse_kill, parse_revive, parse_ticks, parse_roundend,
     parse_player_remove, parse_tickets, parse_flag_update,
     parse_intel_change, parse_chat, parse_kit_allocated,
@@ -12,7 +13,6 @@ from prdemos.parser import (
     parse_cache_add, parse_cache_remove, parse_cache_reveal,
     parse_sl_orders, parse_dod_list,
     parse_player_update, parse_vehicle_update, parse_server_details,
-    read,
 )
 
 
@@ -256,11 +256,13 @@ class TestPlayerUpdate:
         assert result[1] == {"id": 2, "team": 2}
 
 
-class TestRead:
-    def test_read_fixture(self):
+class TestParse:
+    def test_parse_fixture(self):
         from pathlib import Path
         fixture = Path(__file__).parent / "fixtures" / "small.PRdemo"
-        msgs = list(read(fixture))
+        with open(fixture, "rb") as f:
+            data = zlib.decompress(f.read())
+        msgs = list(parse(data))
         # small.PRdemo has 50 messages per existing tests
         assert len(msgs) == 50
         # First message should be SERVER_DETAILS

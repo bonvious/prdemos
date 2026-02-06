@@ -1,8 +1,6 @@
 """Native binary parser for PRdemo files."""
 
 import struct
-import zlib
-from pathlib import Path
 
 from prdemos.messages import Message
 
@@ -412,12 +410,9 @@ MSG_PARSERS = {
 }
 
 
-def read(path: Path | str):
-    """Read a PRdemo file and yield Message objects."""
-    with open(path, "rb") as f:
-        data = zlib.decompress(f.read())
+def parse(data: bytes):
+    """Parse decompressed demo bytes and yield Message objects."""
     for type_byte, payload_buf in parse_messages(data):
         if type_byte in MSG_PARSERS:
             name, parser = MSG_PARSERS[type_byte]
             yield Message(type=name, data=parser(payload_buf))
-        # Skip unknown message types

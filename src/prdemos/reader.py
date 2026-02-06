@@ -1,11 +1,15 @@
 """Message-level demo reader."""
 
-from prdemos.parser import read as parse_read
+import zlib
+
+from prdemos.parser import parse
 
 
 def read(path: str, limit: int | None = None):
     """Yield parsed messages from a PRdemo file."""
-    for i, msg in enumerate(parse_read(path)):
+    with open(path, "rb") as f:
+        data = zlib.decompress(f.read())
+    for i, msg in enumerate(parse(data)):
         if limit is not None and i >= limit:
             break
         yield msg
