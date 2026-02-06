@@ -124,8 +124,53 @@ Note: Message count difference is due to projectile messages (PROJ_UPDATE/ADD/RE
 
 ### Medium effort
 - Batch struct unpacking — read multiple fields at once with `struct.unpack_from("<hBhh", ...)`
-- Skip unused message types entirely (don't create Buffer for PROJ_* messages)
+- Message filtering — skip unwanted types without deserializing (just jump payload bytes)
 
 ### High effort (native code)
 - PyO3/maturin Rust extension — could get to <100ms for the full file
 - Cython for hot paths (Buffer class, parse_player_update)
+
+## Design decisions
+
+### Position representation
+Using `NamedTuple` for Position:
+```python
+class Position(NamedTuple):
+    x: int  # east/west
+    y: int  # vertical (altitude)
+    z: int  # north/south
+```
+
+**Alternatives considered:**
+- `tuple[int, int, int]` — no named access, less readable
+- `@dataclass` — more memory, no tuple unpacking
+- NamedTuple chosen: named access (`pos.x`), tuple unpacking (`x, y, z = pos`), immutable, memory efficient
+
+### List messages
+Using wrapper dataclasses with vectors inside (matching Go/Rust pattern):
+```python
+@dataclass(slots=True)
+class PlayerUpdates:
+    updates: list[PlayerUpdate]
+```
+
+**Alternatives considered:**
+- Yield individual items — loses "same tick" grouping
+- Yield bare `list[PlayerUpdate]` — no type distinction, awkward in union types
+
+## Reference implementations (cassius23)
+
+### go-prbf2/prdemo (Go)
+- Reflection-based parsing with struct tags for conditional fields
+- Streaming I/O with `io.SectionReader` — avoids full message buffering
+- Lazy deserialization — only parse fields present based on flags
+- Nil pointers for absent optional fields
+- List messages yield wrapper structs with vectors inside (e.g., `PlayersUpdate{[]PlayerUpdate}`)
+
+### lib-pr-demo (Rust)
+- Procedural macros (`DecodeMultiple`, `DecodeWithFlags`) for repetitive decode loops
+- Bincode with `SkipFixedArrayLength` — no length prefix overhead for vectors
+- `Cursor` for zero-copy reads from buffer
+- Message filtering — can skip unwanted types at reader level
+- Only 5 of 33 message types fully implemented, but complete protocol spec
+- Same flag gaps (0x0080, 0x0400 unused) — confirms our protocol understanding
