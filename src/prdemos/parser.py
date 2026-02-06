@@ -326,6 +326,44 @@ def parse_vehicle_update(buf: Buffer) -> list[dict]:
     return result
 
 
+def parse_proj_add(buf: Buffer) -> list[dict]:
+    result = []
+    try:
+        while buf.remaining() > 0:
+            result.append({
+                "id": buf.read_uint16(),
+                "player_id": buf.read_uint8(),
+                "type": buf.read_uint8(),
+                "template_name": buf.read_string(),
+                "rotation": buf.read_int16(),
+                "position": buf.read_position(),
+            })
+    except (struct.error, IndexError, ValueError):
+        pass
+    return result
+
+
+def parse_proj_update(buf: Buffer) -> list[dict]:
+    result = []
+    try:
+        while buf.remaining() >= 10:  # id(2) + rotation(2) + position(6)
+            result.append({
+                "id": buf.read_uint16(),
+                "rotation": buf.read_int16(),
+                "position": buf.read_position(),
+            })
+    except (struct.error, IndexError):
+        pass
+    return result
+
+
+def parse_proj_remove(buf: Buffer) -> list[dict]:
+    result = []
+    while buf.remaining() >= 2:
+        result.append({"id": buf.read_uint16()})
+    return result
+
+
 def parse_messages(data: bytes):
     """Yield (type_byte, payload_buffer) tuples from raw demo bytes."""
     buf = Buffer(data)
@@ -362,6 +400,9 @@ MSG_PARSERS = {
     0x71: ("CACHE_REMOVE", parse_cache_remove),
     0x72: ("CACHE_REVEAL", parse_cache_reveal),
     0x73: ("INTEL_CHANGE", parse_intel_change),
+    0x90: ("PROJ_UPDATE", parse_proj_update),
+    0x91: ("PROJ_ADD", parse_proj_add),
+    0x92: ("PROJ_REMOVE", parse_proj_remove),
     0xA0: ("REVIVE", parse_revive),
     0xA1: ("KIT_ALLOCATED", parse_kit_allocated),
     0xA2: ("SQUAD_NAME", parse_squad_name),
