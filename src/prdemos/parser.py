@@ -131,7 +131,9 @@ def parse_player_update(buf: Buffer) -> PlayersUpdate:
             if flags & 0x0001:
                 player.team = buf.read_int8()
             if flags & 0x0002:
-                player.squad = buf.read_uint8()
+                sqd = buf.read_uint8()
+                player.squad = sqd & 0x7F
+                player.is_squad_leader = sqd >= 128
             if flags & 0x0004:
                 vehicle_id = buf.read_int16()
                 if vehicle_id >= 0:

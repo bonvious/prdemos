@@ -64,6 +64,7 @@ class PlayerUpdate:
     id: int
     team: int | None = None
     squad: int | None = None
+    is_squad_leader: bool | None = None
     vehicle: PlayerVehicle | None = None
     health: int | None = None
     score: int | None = None
