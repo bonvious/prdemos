@@ -114,3 +114,18 @@ Note: Message count difference is due to projectile messages (PROJ_UPDATE/ADD/RE
 ## Verification
 - All 60 tests pass (test_reader.py, test_parser.py)
 - `scripts/bench_read.py` shows 16x speedup
+
+## Future optimizations
+
+### Low-hanging fruit (pure Python)
+- Pre-compile struct formats with `struct.Struct()` — avoids format string parsing on every call
+- Avoid slice copy in `parse_messages` — pass offset to Buffer instead of `Buffer(msg_bytes[1:])`
+- Use `memoryview` instead of bytes slicing
+
+### Medium effort
+- Batch struct unpacking — read multiple fields at once with `struct.unpack_from("<hBhh", ...)`
+- Skip unused message types entirely (don't create Buffer for PROJ_* messages)
+
+### High effort (native code)
+- PyO3/maturin Rust extension — could get to <100ms for the full file
+- Cython for hot paths (Buffer class, parse_player_update)
