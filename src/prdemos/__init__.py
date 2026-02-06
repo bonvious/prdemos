@@ -2,9 +2,10 @@
 
 from prdemos.reader import read
 from prdemos.game_state import GameState, Tick, Player, ServerInfo
-from prdemos.parsers import (
+from prdemos.parser import parse, Buffer
+from prdemos.types import (
     # Core
-    parse, Message, Position,
+    Message, Position,
     # Combat
     Kill, Revive, Chat,
     # Players

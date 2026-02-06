@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from typing import TypedDict
 
-from prdemos.parsers import (
+from prdemos.types import (
     Message,
     ServerDetails, PlayersAdd, PlayersUpdate, PlayerRemove, Kill, Ticks,
 )

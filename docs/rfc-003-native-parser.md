@@ -11,7 +11,7 @@ demo_analyzer benchmark: 37s for 63k messages (~583 µs/msg). Critical bottlenec
 
 ## Architecture
 
-Domain-grouped modules in `src/prdemos/parsers/`. No metaclass/serializer framework. Three layers:
+Two modules: `types.py` (public API) and `parser.py` (internal). No metaclass/serializer framework. Three layers:
 
 ### 1. Buffer class
 Wraps `bytes` with position tracking and `__slots__`. Methods:
@@ -101,19 +101,9 @@ Note: demo_analyzer wraps map fields in a nested "map" dict. We should match tha
 ## Files
 
 ```
-src/prdemos/parsers/
-├── __init__.py     — exports all types
-├── base.py         — parse(), parse_messages(), MSG_PARSERS dispatch
-├── buffer.py       — Buffer class, Position NamedTuple
-├── combat.py       — Kill, Revive, Chat
-├── players.py      — PlayerAdd, PlayersAdd, PlayerUpdate, PlayersUpdate, etc.
-├── vehicles.py     — VehicleAdd, VehiclesAdd, VehicleUpdate, VehiclesUpdate, etc.
-├── teams.py        — FobAdd, FobsAdd, RallyAdd, Tickets, etc.
-├── objectives.py   — Flag, FlagList, CacheAdd, IntelChange, DodList, etc.
-├── projectiles.py  — ProjAdd, ProjsAdd, ProjUpdate, ProjsUpdate, etc.
-└── meta.py         — ServerDetails, MapInfo, Ticks, RoundEnd
-
 src/prdemos/
+├── types.py        — all message dataclasses + Position (public API)
+├── parser.py       — Buffer, parse functions, MSG_PARSERS dispatch (internal)
 ├── reader.py       — read(path) with zlib decompression
 └── game_state.py   — GameState using typed dataclasses
 
@@ -176,6 +166,57 @@ class PlayerUpdates:
 **Alternatives considered:**
 - Yield individual items — loses "same tick" grouping
 - Yield bare `list[PlayerUpdate]` — no type distinction, awkward in union types
+
+### Message type alias vs abstract base class
+Using a Union type alias for the `Message` type:
+```python
+Message = Kill | Revive | PlayersAdd | PlayersUpdate | ...
+
+def parse(data: bytes) -> Iterator[Message]:
+    ...
+```
+
+**Option 1: Union type alias (chosen)**
+```python
+@dataclass(slots=True)
+class Kill:
+    attacker: int
+    victim: int
+    weapon: str
+
+Message = Kill | Revive | ...
+```
+Pros:
+- Zero runtime overhead — just plain dataclasses, no inheritance chain
+- Simpler — no class hierarchy
+- Type checker enforces exhaustive matching in match/case
+
+Cons:
+- Can't do `isinstance(msg, Message)` at runtime (Union is not a class)
+- Closed set — consumers can't add new message types
+
+**Option 2: Abstract base class**
+```python
+class Message(ABC):
+    pass
+
+@dataclass(slots=True)
+class Kill(Message):
+    attacker: int
+    victim: int
+    weapon: str
+```
+Pros:
+- Can do `isinstance(msg, Message)` to check if something is any message
+- Can add shared methods/properties to all messages (e.g., `to_bytes()`)
+- Extensible — consumers could subclass
+
+Cons:
+- Slight memory overhead (inheritance in MRO)
+- More complex class hierarchy
+- We don't need shared behavior
+
+**Decision:** Union chosen because the message set is fixed by the binary protocol, messages have no shared behavior, and we want minimal overhead. The `Message` type alias is exported for consumers who want to type-annotate their code.
 
 ## Reference implementations (cassius23)
 

@@ -2,7 +2,8 @@
 
 import zlib
 
-from prdemos.parsers import parse, Message
+from prdemos.parser import parse
+from prdemos.types import Message
 
 
 def read(path: str, limit: int | None = None) -> Message:

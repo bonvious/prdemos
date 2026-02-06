@@ -4,8 +4,8 @@ import struct
 import zlib
 from pathlib import Path
 
-from prdemos.parsers import (
-    Buffer, Position, parse_messages, parse,
+from prdemos.types import (
+    Position,
     # Combat
     Kill, Revive, Chat,
     # Players
@@ -19,12 +19,15 @@ from prdemos.parsers import (
     # Meta
     ServerDetails, MapInfo, Ticks, RoundEnd,
 )
-from prdemos.parsers.combat import parse_kill, parse_revive, parse_chat
-from prdemos.parsers.players import parse_player_add, parse_player_remove, parse_player_update, parse_kit_allocated
-from prdemos.parsers.vehicles import parse_vehicle_add, parse_vehicle_update, parse_vehicle_destroyed
-from prdemos.parsers.teams import parse_fob_add, parse_fob_remove, parse_rally_add, parse_rally_remove, parse_squad_name, parse_sl_orders, parse_tickets
-from prdemos.parsers.objectives import parse_flag_list, parse_flag_update, parse_cache_add, parse_cache_remove, parse_cache_reveal, parse_intel_change, parse_dod_list
-from prdemos.parsers.meta import parse_server_details, parse_ticks, parse_roundend
+from prdemos.parser import (
+    Buffer, parse_messages, parse,
+    parse_kill, parse_revive, parse_chat,
+    parse_player_add, parse_player_remove, parse_player_update, parse_kit_allocated,
+    parse_vehicle_add, parse_vehicle_update, parse_vehicle_destroyed,
+    parse_fob_add, parse_fob_remove, parse_rally_add, parse_rally_remove, parse_squad_name, parse_sl_orders, parse_tickets,
+    parse_flag_list, parse_flag_update, parse_cache_add, parse_cache_remove, parse_cache_reveal, parse_intel_change, parse_dod_list,
+    parse_server_details, parse_ticks, parse_roundend,
+)
 
 
 class TestBuffer:
