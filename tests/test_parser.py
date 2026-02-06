@@ -4,7 +4,7 @@ import struct
 import zlib
 from pathlib import Path
 
-from prdemos.types import (
+from prdemos.messages import (
     Position,
     # Combat
     Kill, Revive, Chat,

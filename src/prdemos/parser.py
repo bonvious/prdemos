@@ -3,7 +3,7 @@
 import struct
 from typing import Iterator
 
-from prdemos.types import (
+from prdemos.messages import (
     Position,
     # Combat
     Kill, Revive, Chat,

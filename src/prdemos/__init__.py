@@ -3,7 +3,7 @@
 from prdemos.reader import read
 from prdemos.game_state import GameState, Tick, Player, ServerInfo
 from prdemos.parser import parse, Buffer
-from prdemos.types import (
+from prdemos.messages import (
     # Core
     Message, Position,
     # Combat
