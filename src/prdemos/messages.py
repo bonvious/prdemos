@@ -151,24 +151,28 @@ class FobsRemove:
 
 @dataclass(slots=True)
 class RallyAdd:
-    team_and_squad: int
+    team: int
+    squad: int
     position: Position
 
 
 @dataclass(slots=True)
 class RallyRemove:
-    team_and_squad: int
+    team: int
+    squad: int
 
 
 @dataclass(slots=True)
 class SquadName:
-    team_and_squad: int
-    squad_name: str
+    team: int
+    squad: int
+    name: str
 
 
 @dataclass(slots=True)
 class SLOrder:
-    team_and_squad: int
+    team: int
+    squad: int
     order_type: int
     position: Position
 

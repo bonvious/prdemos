@@ -247,24 +247,24 @@ class TestTeamParsers:
         assert result == FobsRemove(fobs=[FobRemove(id=1), FobRemove(id=2)])
 
     def test_parse_rally_add(self):
-        buf = Buffer(b"\x83\x01\x00\x02\x00\x03\x00")
+        buf = Buffer(b"\x83\x01\x00\x02\x00\x03\x00")  # 0x83 = team 8, squad 3
         result = parse_rally_add(buf)
-        assert result == RallyAdd(team_and_squad=0x83, position=Position(1, 2, 3))
+        assert result == RallyAdd(team=8, squad=3, position=Position(1, 2, 3))
 
     def test_parse_rally_remove(self):
-        buf = Buffer(b"\x83")
+        buf = Buffer(b"\x83")  # 0x83 = team 8, squad 3
         result = parse_rally_remove(buf)
-        assert result == RallyRemove(team_and_squad=0x83)
+        assert result == RallyRemove(team=8, squad=3)
 
     def test_parse_squad_name(self):
-        buf = Buffer(b"\x82Alpha\x00")
+        buf = Buffer(b"\x82Alpha\x00")  # 0x82 = team 8, squad 2
         result = parse_squad_name(buf)
-        assert result == SquadName(team_and_squad=0x82, squad_name="Alpha")
+        assert result == SquadName(team=8, squad=2, name="Alpha")
 
     def test_parse_sl_orders(self):
-        raw = b"\x83\x05\x0a\x00\x14\x00\x1e\x00"
+        raw = b"\x83\x05\x0a\x00\x14\x00\x1e\x00"  # 0x83 = team 8, squad 3
         result = parse_sl_orders(Buffer(raw))
-        assert result == SLOrders(orders=[SLOrder(team_and_squad=0x83, order_type=5, position=Position(10, 20, 30))])
+        assert result == SLOrders(orders=[SLOrder(team=8, squad=3, order_type=5, position=Position(10, 20, 30))])
 
     def test_parse_tickets(self):
         buf = Buffer(b"\xe8\x03")

@@ -237,23 +237,33 @@ def parse_fob_remove(buf: Buffer) -> FobsRemove:
     return FobsRemove(fobs)
 
 
+def _unpack_team_squad(packed: int) -> tuple[int, int]:
+    """Decode packed team/squad byte: high nibble = team, low nibble = squad."""
+    return (packed >> 4) & 0x0F, packed & 0x0F
+
+
 def parse_rally_add(buf: Buffer) -> RallyAdd:
-    return RallyAdd(buf.read_uint8(), buf.read_position())
+    team, squad = _unpack_team_squad(buf.read_uint8())
+    return RallyAdd(team, squad, buf.read_position())
 
 
 def parse_rally_remove(buf: Buffer) -> RallyRemove:
-    return RallyRemove(buf.read_uint8())
+    team, squad = _unpack_team_squad(buf.read_uint8())
+    return RallyRemove(team, squad)
 
 
 def parse_squad_name(buf: Buffer) -> SquadName:
-    return SquadName(buf.read_uint8(), buf.read_string())
+    team, squad = _unpack_team_squad(buf.read_uint8())
+    return SquadName(team, squad, buf.read_string())
 
 
 def parse_sl_orders(buf: Buffer) -> SLOrders:
     orders = []
     while buf.remaining() > 0:
+        team, squad = _unpack_team_squad(buf.read_uint8())
         orders.append(SLOrder(
-            team_and_squad=buf.read_uint8(),
+            team=team,
+            squad=squad,
             order_type=buf.read_uint8(),
             position=buf.read_position(),
         ))
