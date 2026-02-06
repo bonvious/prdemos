@@ -43,6 +43,18 @@ class GameState:
         self._tick_number = 0
         self._process_initial()
 
+    @classmethod
+    def from_file(cls, path: str) -> "GameState":
+        """Create GameState from a .PRdemo file path."""
+        from prdemos.reader import read
+        return cls(read(path))
+
+    @classmethod
+    def from_bytes(cls, data: bytes) -> "GameState":
+        """Create GameState from raw decompressed demo bytes."""
+        from prdemos.parser import parse
+        return cls(parse(data))
+
     def _process_initial(self):
         """Process messages until first TICK to build initial state."""
         for msg in self._msg_iter:
