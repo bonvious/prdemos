@@ -1,11 +1,32 @@
 """PRdemos - Project Reality demo file parser and analyzer."""
 
+from prdemos import messages
 from prdemos.reader import read
 from prdemos.game_state import GameState, GameTick, Player, GameInfo
-from prdemos.parser import parse, Buffer
+from prdemos.parser import parse
+
+# Core API
+__all__ = [
+    # Entry points
+    "parse",
+    "read",
+    "GameState",
+    # Game state types
+    "GameTick",
+    "GameInfo",
+    "Player",
+    # Message types module
+    "messages",
+    # Common types (convenience)
+    "Message",
+    "Position",
+]
+
+# Re-export common types for convenience
+from prdemos.messages import Message, Position
+
+# Flat message imports for convenience (all also available via messages.Kill etc)
 from prdemos.messages import (
-    # Core
-    Message, Position,
     # Combat
     Kill, Revive, Chat,
     # Players
