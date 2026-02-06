@@ -18,7 +18,7 @@ class Player(TypedDict, total=False):
     is_connected: bool
 
 
-class ServerInfo(TypedDict, total=False):
+class GameInfo(TypedDict, total=False):
     server_name: str
     map_name: str
     gamemode: str
@@ -29,7 +29,7 @@ class ServerInfo(TypedDict, total=False):
 
 
 @dataclass
-class Tick:
+class GameTick:
     number: int
     messages: list[Message] = field(default_factory=list)
 
@@ -37,7 +37,7 @@ class Tick:
 class GameState:
     def __init__(self, messages):
         self.players: dict[int, Player] = {}
-        self.server: ServerInfo | None = None
+        self.game_info: GameInfo | None = None
         self.kills: list[Kill] = []
         self._msg_iter = iter(messages)
         self._tick_number = 0
@@ -51,9 +51,9 @@ class GameState:
                 self._tick_number = 1
                 break
 
-    def next(self) -> Tick:
+    def next(self) -> GameTick:
         """Advance one tick. Process all messages until next TICK."""
-        tick = Tick(number=self._tick_number)
+        tick = GameTick(number=self._tick_number)
         for msg in self._msg_iter:
             self.handle(msg)
             tick.messages.append(msg)
@@ -74,7 +74,7 @@ class GameState:
 
     def handle(self, msg):
         if isinstance(msg, ServerDetails):
-            self.server = ServerInfo(
+            self.game_info = GameInfo(
                 server_name=msg.server_name,
                 map_name=msg.map.name if msg.map else "",
                 gamemode=msg.map.gamemode if msg.map else "",

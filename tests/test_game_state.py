@@ -40,7 +40,7 @@ def test_player_update_sets_team_and_squad():
 
 def test_gamestate_from_file_has_initial_state():
     game = prdemos.GameState(prdemos.read(FIXTURE))
-    assert game.server is not None
+    assert game.game_info is not None
     assert len(game.players) > 0
 
 

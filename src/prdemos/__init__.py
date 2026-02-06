@@ -1,7 +1,7 @@
 """PRdemos - Project Reality demo file parser and analyzer."""
 
 from prdemos.reader import read
-from prdemos.game_state import GameState, Tick, Player, ServerInfo
+from prdemos.game_state import GameState, GameTick, Player, GameInfo
 from prdemos.parser import parse, Buffer
 from prdemos.messages import (
     # Core
