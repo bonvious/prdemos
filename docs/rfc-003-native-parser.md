@@ -11,7 +11,7 @@ demo_analyzer benchmark: 37s for 63k messages (~583 µs/msg). Critical bottlenec
 
 ## Architecture
 
-Single file `src/prdemos/parser.py`. No metaclass/serializer framework. Three layers:
+Domain-grouped modules in `src/prdemos/parsers/`. No metaclass/serializer framework. Three layers:
 
 ### 1. Buffer class
 Wraps `bytes` with position tracking and `__slots__`. Methods:
@@ -21,11 +21,11 @@ Wraps `bytes` with position tracking and `__slots__`. Methods:
 - `remaining()` — bytes left
 
 ### 2. Parser functions
-One plain function per message type: `parse_kill(buf) -> dict`, `parse_revive(buf) -> dict`, etc.
+One plain function per message type returning typed dataclasses: `parse_kill(buf) -> Kill`, etc.
 
 Three patterns:
 - **Simple**: fixed fields read sequentially (KILL, REVIVE, TICKS, PLAYER_REMOVE, etc.)
-- **List**: repeat-until-buffer-empty (PLAYER_ADD, VEHICLE_ADD, FOB_ADD, FLAG_LIST, etc.) — returns `list[dict]`
+- **List**: repeat-until-buffer-empty with wrapper dataclass (PLAYER_ADD, VEHICLE_ADD, etc.) — e.g., `PlayersAdd(players=[PlayerAdd(...), ...])`
 - **Flags-based**: read uint16/uint8 flags, conditionally read fields based on bits (PLAYER_UPDATE, VEHICLE_UPDATE)
 
 Special cases:
@@ -99,21 +99,40 @@ Note: demo_analyzer wraps map fields in a nested "map" dict. We should match tha
 - [x] Step 12: Remove demo-analyzer dep from pyproject.toml
 
 ## Files
-- `src/prdemos/parser.py` — all parsing logic (complete)
-- `src/prdemos/reader.py` — now uses parser module
-- `tests/test_parser.py` — 48 unit tests
-- `pyproject.toml` — remove demo-analyzer dep last
+
+```
+src/prdemos/parsers/
+├── __init__.py     — exports all types
+├── base.py         — parse(), parse_messages(), MSG_PARSERS dispatch
+├── buffer.py       — Buffer class, Position NamedTuple
+├── combat.py       — Kill, Revive, Chat
+├── players.py      — PlayerAdd, PlayersAdd, PlayerUpdate, PlayersUpdate, etc.
+├── vehicles.py     — VehicleAdd, VehiclesAdd, VehicleUpdate, VehiclesUpdate, etc.
+├── teams.py        — FobAdd, FobsAdd, RallyAdd, Tickets, etc.
+├── objectives.py   — Flag, FlagList, CacheAdd, IntelChange, DodList, etc.
+├── projectiles.py  — ProjAdd, ProjsAdd, ProjUpdate, ProjsUpdate, etc.
+└── meta.py         — ServerDetails, MapInfo, Ticks, RoundEnd
+
+src/prdemos/
+├── reader.py       — read(path) with zlib decompression
+└── game_state.py   — GameState using typed dataclasses
+
+tests/
+├── test_parser.py  — 45 unit tests for parser functions
+├── test_reader.py  — 4 integration tests
+└── test_game_state.py — 8 tests for GameState
+```
 
 ## Results
 
 **Before (demo_analyzer):** 37s for 63k messages (583 µs/msg)
-**After (native parser):** 2.3s for 52k messages (45 µs/msg) — **16x faster**
+**After (native parser):** 2.6s for 63k messages (41 µs/msg) — **14x faster**
 
-Note: Message count difference is due to projectile messages (PROJ_UPDATE/ADD/REMOVE) which demo_analyzer also skipped.
+All 63102 messages now parsed including projectiles.
 
 ## Verification
-- All 60 tests pass (test_reader.py, test_parser.py)
-- `scripts/bench_read.py` shows 16x speedup
+- All 57 tests pass
+- `scripts/bench_read.py` shows 14x speedup
 
 ## Future optimizations
 

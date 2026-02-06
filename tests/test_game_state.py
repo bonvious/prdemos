@@ -14,10 +14,10 @@ def test_tracks_players_from_demo():
 
 def test_player_remove_sets_disconnected():
     msgs = [
-        prdemos.Message(type="PLAYER_ADD", data=[{"id": 1, "ign": "TestPlayer"}]),
-        prdemos.Message(type="TICKS", data={"ticks": 1}),
-        prdemos.Message(type="PLAYER_REMOVE", data={"id": 1}),
-        prdemos.Message(type="TICKS", data={"ticks": 1}),
+        prdemos.PlayersAdd(players=[prdemos.PlayerAdd(id=1, ign="TestPlayer", hash="", ip="")]),
+        prdemos.Ticks(ticks=1),
+        prdemos.PlayerRemove(id=1),
+        prdemos.Ticks(ticks=1),
     ]
     game = prdemos.GameState(msgs)
     game.next()  # process tick containing PLAYER_REMOVE
@@ -27,10 +27,10 @@ def test_player_remove_sets_disconnected():
 
 def test_player_update_sets_team_and_squad():
     msgs = [
-        prdemos.Message(type="PLAYER_ADD", data=[{"id": 5, "ign": "Alice"}]),
-        prdemos.Message(type="TICKS", data={"ticks": 1}),
-        prdemos.Message(type="PLAYER_UPDATE", data=[{"id": 5, "team": 2, "squad": 3}]),
-        prdemos.Message(type="TICKS", data={"ticks": 1}),
+        prdemos.PlayersAdd(players=[prdemos.PlayerAdd(id=5, ign="Alice", hash="", ip="")]),
+        prdemos.Ticks(ticks=1),
+        prdemos.PlayersUpdate(players=[prdemos.PlayerUpdate(id=5, team=2, squad=3)]),
+        prdemos.Ticks(ticks=1),
     ]
     game = prdemos.GameState(msgs)
     game.next()  # process tick containing PLAYER_UPDATE
@@ -53,31 +53,31 @@ def test_gamestate_next_returns_tick():
 
 def test_kill_tracked():
     msgs = [
-        prdemos.Message(type="PLAYER_ADD", data=[
-            {"id": 1, "ign": "Attacker"},
-            {"id": 2, "ign": "Victim"},
+        prdemos.PlayersAdd(players=[
+            prdemos.PlayerAdd(id=1, ign="Attacker", hash="", ip=""),
+            prdemos.PlayerAdd(id=2, ign="Victim", hash="", ip=""),
         ]),
-        prdemos.Message(type="PLAYER_UPDATE", data=[
-            {"id": 1, "team": 1, "squad": 1},
-            {"id": 2, "team": 2, "squad": 1},
+        prdemos.PlayersUpdate(players=[
+            prdemos.PlayerUpdate(id=1, team=1, squad=1),
+            prdemos.PlayerUpdate(id=2, team=2, squad=1),
         ]),
-        prdemos.Message(type="TICKS", data={"ticks": 1}),
-        prdemos.Message(type="KILL", data={"attacker": 1, "victim": 2, "weapon": "ak47"}),
-        prdemos.Message(type="TICKS", data={"ticks": 1}),
+        prdemos.Ticks(ticks=1),
+        prdemos.Kill(attacker=1, victim=2, weapon="ak47"),
+        prdemos.Ticks(ticks=1),
     ]
     game = prdemos.GameState(msgs)
     game.next()  # process tick containing KILL
     assert len(game.kills) == 1
-    assert game.kills[0]["attacker"] == 1
-    assert game.kills[0]["victim"] == 2
+    assert game.kills[0].attacker == 1
+    assert game.kills[0].victim == 2
 
 
 def test_player_update_tracks_is_alive():
     msgs = [
-        prdemos.Message(type="PLAYER_ADD", data=[{"id": 1, "ign": "Bob"}]),
-        prdemos.Message(type="TICKS", data={"ticks": 1}),
-        prdemos.Message(type="PLAYER_UPDATE", data=[{"id": 1, "is_alive": True}]),
-        prdemos.Message(type="TICKS", data={"ticks": 1}),
+        prdemos.PlayersAdd(players=[prdemos.PlayerAdd(id=1, ign="Bob", hash="", ip="")]),
+        prdemos.Ticks(ticks=1),
+        prdemos.PlayersUpdate(players=[prdemos.PlayerUpdate(id=1, is_alive=True)]),
+        prdemos.Ticks(ticks=1),
     ]
     game = prdemos.GameState(msgs)
     game.next()
@@ -86,11 +86,11 @@ def test_player_update_tracks_is_alive():
 
 def test_player_update_tracks_is_alive_false():
     msgs = [
-        prdemos.Message(type="PLAYER_ADD", data=[{"id": 1, "ign": "Bob"}]),
-        prdemos.Message(type="PLAYER_UPDATE", data=[{"id": 1, "is_alive": True}]),
-        prdemos.Message(type="TICKS", data={"ticks": 1}),
-        prdemos.Message(type="PLAYER_UPDATE", data=[{"id": 1, "is_alive": False}]),
-        prdemos.Message(type="TICKS", data={"ticks": 1}),
+        prdemos.PlayersAdd(players=[prdemos.PlayerAdd(id=1, ign="Bob", hash="", ip="")]),
+        prdemos.PlayersUpdate(players=[prdemos.PlayerUpdate(id=1, is_alive=True)]),
+        prdemos.Ticks(ticks=1),
+        prdemos.PlayersUpdate(players=[prdemos.PlayerUpdate(id=1, is_alive=False)]),
+        prdemos.Ticks(ticks=1),
     ]
     game = prdemos.GameState(msgs)
     game.next()

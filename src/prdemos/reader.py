@@ -2,10 +2,10 @@
 
 import zlib
 
-from prdemos.parser import parse
+from prdemos.parsers import parse, Message
 
 
-def read(path: str, limit: int | None = None):
+def read(path: str, limit: int | None = None) -> Message:
     """Yield parsed messages from a PRdemo file."""
     with open(path, "rb") as f:
         data = zlib.decompress(f.read())
