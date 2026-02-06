@@ -12,11 +12,6 @@ wheels = [
 ]
 
 [[package]]
-name = "demo-analyzer"
-version = "0.1"
-source = { editable = "../pr-demo-analyzer" }
-
-[[package]]
 name = "iniconfig"
 version = "2.3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -47,9 +42,6 @@ wheels = [
 name = "prdemos"
 version = "0.1.0"
 source = { editable = "." }
-dependencies = [
-    { name = "demo-analyzer" },
-]
 
 [package.dev-dependencies]
 dev = [
@@ -57,7 +49,6 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "demo-analyzer", editable = "../pr-demo-analyzer" }]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=9.0.2" }]

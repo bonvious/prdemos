@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 import prdemos
 
-DEMO = Path("../pr-data/analyses/2026-01-24-saaremaa-winter/data/tracker_2026_01_24_18_32_56_saaremaa_winter_gpm_cq_64.PRdemo")
+DEMO = Path("../pr-data/analyses/006-saaremaa-winter/data/tracker_2026_01_24_18_32_56_saaremaa_winter_gpm_cq_64.PRdemo")
 RUNS = 5
 
 times = []
