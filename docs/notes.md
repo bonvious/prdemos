@@ -1,6 +1,7 @@
 ### TODO
 - License (MIT/WTF?)
 - Reconsider imports structure
+- Investigate phantom ids
 
 ### Ideas
 - Backwards iteration
@@ -24,3 +25,4 @@
 - Teamkills dont cause death count (DEATHS) to increase. But they cost full tickets
 - Suicides of course do cause DEATHS to increase
 - Vehicle accidents are not considered teamkills by the game / tracker
+- Tracker does not populate teamkills field of PLAYER_UPDATE, and its not in protocol, just realitytracker
