@@ -4,6 +4,7 @@ from prdemos import messages
 from prdemos.reader import read
 from prdemos.game_state import GameState, GameTick, Player, GameInfo
 from prdemos.parser import parse
+from prdemos.vehicles import get_ticket_cost
 
 # Core API
 __all__ = [
@@ -20,6 +21,8 @@ __all__ = [
     # Common types (convenience)
     "Message",
     "Position",
+    # Vehicles
+    "get_ticket_cost",
 ]
 
 # Re-export common types for convenience

@@ -2,6 +2,7 @@
 - License (MIT/WTF?)
 - Reconsider imports structure
 - Investigate phantom ids
+- Confirm that rhib doesnt cost tickets
 
 ### Ideas
 - Backwards iteration
@@ -19,6 +20,7 @@
 - AI instructions
     - Use UV
     - No quick fixes
+- 
 
 
 ### Facts
