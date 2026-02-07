@@ -20,7 +20,7 @@ attacker: int   # player id
 victim: int     # player id
 weapon: str     # weapon template name
 ```
-Doesn't mean dead-dead.
+Doesn't mean victim is dead-dead.
 
 ### Revive
 ```python

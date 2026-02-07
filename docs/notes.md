@@ -1,5 +1,6 @@
 ### TODO
 - License (MIT/WTF?)
+- Reconsider imports structure
 
 ### Ideas
 - Backwards iteration
@@ -13,6 +14,10 @@
     - 2 messages invariant: player down and confirmed dead - each cost exactly 1. confirmed death?
         - Kill and death count +?
 - Selectively ignore message types or skip deriving some events
+- Fob-SL deconfliction? Distance, orientation, officer kit?
+- AI instructions
+    - Use UV
+    - No quick fixes
 
 
 ### Facts
