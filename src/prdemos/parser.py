@@ -152,8 +152,7 @@ def parse_player_update(buf: Buffer) -> PlayersUpdate:
                 player.teamwork_score = buf.read_int16()
             if flags & 0x0040:
                 player.kills = buf.read_int16()
-            if flags & 0x0080:
-                player.teamkills = buf.read_int16()
+            # 0x0080 is unused (TEAMKILLS placeholder in realitytracker, not in protocol)
             if flags & 0x0100:
                 player.deaths = buf.read_int16()
             if flags & 0x0200:

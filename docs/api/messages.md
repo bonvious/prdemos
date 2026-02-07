@@ -71,7 +71,6 @@ health: int | None
 score: int | None
 teamwork_score: int | None
 kills: int | None
-teamkills: int | None
 deaths: int | None
 ping: int | None
 is_alive: bool | None

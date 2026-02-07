@@ -70,7 +70,6 @@ class PlayerUpdate:
     score: int | None = None
     teamwork_score: int | None = None
     kills: int | None = None
-    teamkills: int | None = None
     deaths: int | None = None
     ping: int | None = None
     is_alive: bool | None = None
