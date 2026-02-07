@@ -125,7 +125,7 @@ def parse_player_remove(buf: Buffer) -> PlayerRemove:
 def parse_player_update(buf: Buffer) -> PlayersUpdate:
     players = []
     try:
-        while buf.remaining() >= 3:
+        while buf.remaining() > 0:
             flags = buf.read_uint16()
             player = PlayerUpdate(id=buf.read_uint8())
             if flags & 0x0001:
@@ -194,7 +194,7 @@ def parse_vehicle_add(buf: Buffer) -> VehiclesAdd:
 def parse_vehicle_update(buf: Buffer) -> VehiclesUpdate:
     vehicles = []
     try:
-        while buf.remaining() >= 3:
+        while buf.remaining() > 0:
             flags = buf.read_uint8()
             vehicle = VehicleUpdate(id=buf.read_int16())
             if flags & 0x01:
@@ -352,7 +352,7 @@ def parse_proj_add(buf: Buffer) -> ProjsAdd:
 def parse_proj_update(buf: Buffer) -> ProjsUpdate:
     projs = []
     try:
-        while buf.remaining() >= 10:
+        while buf.remaining() > 0:
             projs.append(ProjUpdate(
                 id=buf.read_uint16(),
                 rotation=buf.read_int16(),
@@ -365,7 +365,7 @@ def parse_proj_update(buf: Buffer) -> ProjsUpdate:
 
 def parse_proj_remove(buf: Buffer) -> ProjsRemove:
     projs = []
-    while buf.remaining() >= 2:
+    while buf.remaining() > 0:
         projs.append(ProjRemove(id=buf.read_uint16()))
     return ProjsRemove(projs)
 
