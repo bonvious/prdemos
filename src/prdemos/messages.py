@@ -170,6 +170,11 @@ class SquadName:
 
 
 @dataclass(slots=True)
+class SquadNames:
+    names: list[SquadName]
+
+
+@dataclass(slots=True)
 class SLOrder:
     team: int
     squad: int
@@ -348,7 +353,7 @@ Message = (
     RallyAdd | RallyRemove |
     CachesAdd | CacheRemove | CachesReveal | IntelChange |
     ProjsUpdate | ProjsAdd | ProjsRemove |
-    Revive | KitAllocated | SquadName | SLOrders |
+    Revive | KitAllocated | SquadNames | SLOrders |
     RoundEnd | Ticks |
     UnknownMessage
 )
