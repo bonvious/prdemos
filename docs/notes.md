@@ -28,3 +28,4 @@
 - Suicides of course do cause DEATHS to increase
 - Vehicle accidents are not considered teamkills by the game / tracker
 - Tracker does not populate teamkills field of PLAYER_UPDATE, and its not in protocol, just realitytracker
+- The Ticks message is a time advance command. So messages are attributed to the tick value at the time they're read, before the next Ticks advances it. The Ticks message says "now advance the clock by N".
