@@ -189,6 +189,7 @@ class SLOrders:
 
 @dataclass(slots=True)
 class Tickets:
+    team: int
     tickets: int
 
 

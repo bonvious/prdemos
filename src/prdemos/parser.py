@@ -277,8 +277,12 @@ def parse_sl_orders(buf: Buffer) -> SLOrders:
     return SLOrders(orders)
 
 
-def parse_tickets(buf: Buffer) -> Tickets:
-    return Tickets(buf.read_int16())
+def parse_tickets_team1(buf: Buffer) -> Tickets:
+    return Tickets(1, buf.read_int16())
+
+
+def parse_tickets_team2(buf: Buffer) -> Tickets:
+    return Tickets(2, buf.read_int16())
 
 
 # Objective parsers
@@ -424,8 +428,8 @@ MSG_PARSERS = {
     0x41: parse_flag_list,
     0x50: parse_kill,
     0x51: parse_chat,
-    0x52: parse_tickets,
-    0x53: parse_tickets,
+    0x52: parse_tickets_team1,
+    0x53: parse_tickets_team2,
     0x60: parse_rally_add,
     0x61: parse_rally_remove,
     0x70: parse_cache_add,
