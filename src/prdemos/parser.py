@@ -400,7 +400,8 @@ def parse_server_details(buf: Buffer) -> ServerDetails:
         start_time=buf.read_int32(),
         tickets1=buf.read_uint16(),
         tickets2=buf.read_uint16(),
-        map_size=buf.read_float(),
+        # Added Oct 2018; absent in older demos. RT defaults to 2 — may be actual writer default.
+        map_size=buf.read_float() if buf.remaining() >= 4 else None,
     )
 
 
