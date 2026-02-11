@@ -90,8 +90,8 @@ class GameState:
                 server_name=msg.server_name,
                 map_name=msg.map.name if msg.map else "",
                 gamemode=msg.map.gamemode if msg.map else "",
-                team1=msg.blufor_team,
-                team2=msg.opfor_team,
+                team1=msg.opfor_team,
+                team2=msg.blufor_team,
                 tickets1=msg.tickets1,
                 tickets2=msg.tickets2,
             )

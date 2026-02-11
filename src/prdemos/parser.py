@@ -203,7 +203,7 @@ def parse_vehicle_update(buf: Buffer) -> VehiclesUpdate:
             if flags & 0x04:
                 vehicle.rotation = buf.read_int16()
             if flags & 0x08:
-                vehicle.health = buf.read_int8()
+                vehicle.health = buf.read_int16()
             vehicles.append(vehicle)
     except (struct.error, IndexError):
         pass
@@ -395,11 +395,12 @@ def parse_server_details(buf: Buffer) -> ServerDetails:
             gamemode=buf.read_string(),
             layer=buf.read_uint8(),
         ),
-        blufor_team=buf.read_string(),
         opfor_team=buf.read_string(),
+        blufor_team=buf.read_string(),
         start_time=buf.read_int32(),
         tickets1=buf.read_uint16(),
         tickets2=buf.read_uint16(),
+        map_size=buf.read_float(),
     )
 
 
@@ -407,7 +408,7 @@ def parse_ticks(buf: Buffer) -> Ticks:
     return Ticks(buf.read_uint8())
 
 
-def parse_roundend(buf: Buffer) -> RoundEnd:
+def parse_roundend(_buf: Buffer) -> RoundEnd:
     return RoundEnd()
 
 

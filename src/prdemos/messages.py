@@ -323,6 +323,7 @@ class ServerDetails:
     start_time: int
     tickets1: int
     tickets2: int
+    map_size: float
 
 
 @dataclass(slots=True)
