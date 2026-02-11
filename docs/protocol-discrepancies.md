@@ -1,0 +1,180 @@
+# Protocol vs Realitytracker Discrepancies
+
+Differences and ambiguities between the PR Tracker protocol spec (`protocol.xlsx`)
+and the realitytracker JavaScript implementation (`realitytracker/js/parser.js`).
+
+Items marked **Q** need clarification from the developer.
+Items marked **RT-only** are in realitytracker but not in the protocol spec.
+
+---
+
+## 1. Multiplicity Conflicts (single vs loop)
+
+These messages disagree on whether a single message can contain one record or many.
+
+| Message | Protocol says | Realitytracker does | Notes |
+|---------|--------------|-------------------|-------|
+| PLAYER_REMOVE (0x12) | "One player maximum" | Loops `while (pos != length)` | **Q**: Can the game ever pack multiple removes? |
+| VEHICLE_ADD (0x21) | "May contain one or more" | Reads single (no loop) | **Q**: RT potentially drops vehicles if >1 packed. Bug in RT? |
+| RALLY_ADD (0x60) | "Contains only one rally." | Loops `while (pos != length)` | RT loop is harmless if always 1, but why loop? |
+| SQUAD_NAME (0xA2) | "always one per message" | Loops `while (pos != length)` | RT loop is harmless if always 1, but we've seen multiple in real demos |
+| CACHE_REMOVE (0x71) | "Maximum one per message" | Loops `while (pos != length)` | RT loop is harmless if always 1 |
+
+**Q**: Are the protocol doc multiplicity notes aspirational (what the game currently sends)
+or normative (what parsers must handle)? Realitytracker plays it safe with loops on most
+messages, suggesting the doc describes typical behavior rather than hard limits.
+
+---
+
+## 2. Type Signedness Mismatches
+
+The protocol specifies one signedness, realitytracker reads another.
+
+| Message | Field | Protocol type | RT reads as | Impact |
+|---------|-------|--------------|-------------|--------|
+| TICK (0xF1) | tick delta | "Byte" (unsigned) | `getInt8` (signed) | If delta > 127, signed wraps negative. Does this ever happen? |
+| SERVERDETAILS | Max Players | "Byte" (unsigned) | `getInt8` (signed) | Max 100 in PR, no practical issue |
+| SERVERDETAILS | Opfor/Blufor tickets | "uint16" (unsigned) | `getInt16` (signed) | Tickets unlikely > 32767, but spec says unsigned |
+| PLAYER_UPDATE | Health | "Byte" (unsigned) | `getInt8` (signed) | Health 0-100, no practical issue. But negative health? |
+| PLAYER_UPDATE | Vehicle Seat number | "Byte" (unsigned) | `getInt8` (signed) | Range [0-2], no issue |
+
+**Q**: Are these intentional? For health in particular — can a player have negative health
+(e.g. -1 = incapacitated)?
+
+---
+
+## 3. PLAYER_UPDATE isJoining (flag 0x1000) — Ignored
+
+- **Protocol**: "isJoining (True until player first spawns)", bool, 1 byte
+- **Realitytracker**: Reads 1 byte but throws it away with `pos++` and a comment:
+  `//This will be removed next protocol version`
+
+Additionally, when isAlive becomes true, realitytracker force-sets `Player.isJoining = false`
+regardless of the isJoining field.
+
+**Q**: Is isJoining still in the protocol? Should parsers use it or ignore it?
+
+---
+
+## 4. SERVERDETAILS — Mapsize Optionality
+
+- **Protocol**: Lists Mapsize (Float, 4 bytes) as field 15 with no "optional" note
+- **Realitytracker**: Treats it as optional with an early-return guard:
+  ```js
+  if (pos == FullMessage.byteLength) return
+  // ...reads MapSize...
+  ```
+  Comment: `//Version Oct 2018 - added mapsize in file`
+
+**Q**: Is Mapsize present in all demo files from version 3+? Or only from a certain date?
+Realitytracker guards against its absence, suggesting older v3 demos lack it.
+
+---
+
+## 5. SERVERDETAILS — tickets1/tickets2 Team Assignment
+
+The protocol labels them "Opfor tickets" and "Blufor tickets" (rows 13-14).
+The Tickets messages are TICKETS_TEAM1 (0x52) and TICKETS_TEAM2 (0x53).
+
+- Realitytracker stores ServerDetails tickets as `tickets1` / `tickets2` (positional)
+  and TICKETS_TEAM1 also writes to `tickets1`.
+
+**Q**: Confirm: tickets1 = opfor = team 1? The naming "Opfor tickets" in the spec
+maps to team 1 since it's first, but this is implicit. Worth making explicit: is
+opfor *always* team 1 in the game engine?
+
+---
+
+## 6. Team+Squad Byte — Bit Extraction Inconsistency in RT
+
+Protocol describes the Team+Squad byte for Rally, SquadName, and SLOrders as:
+"Left bit is Team (0 for team 1, 1 for team 2), rest is Squad number."
+
+Realitytracker is inconsistent in how it extracts the squad number:
+
+| Message | RT code | Effective bits |
+|---------|---------|---------------|
+| Rally/SLOrder | `TeamSquad % 128` | 7 bits (0-127) |
+| SquadName | `teamsquad & 0x0F` | 4 bits (0-15) |
+
+**Q**: Is the squad number always in the low nibble (4 bits, max 15)? Or the low 7 bits?
+PR has max 9 squads per team so both work, but the inconsistency is suspicious.
+
+---
+
+## 7. Undocumented Message Types
+
+These exist in realitytracker's `MESSAGETYPE` enum but have no protocol spec sheet:
+
+| Type | Name | RT handler | Notes |
+|------|------|-----------|-------|
+| 0x80 | MARKER_ADD | `unknownMessage` | Acknowledged, not implemented |
+| 0x81 | MARKER_REMOVE | `unknownMessage` | Acknowledged, not implemented |
+| 0x90 | PROJ_UPDATE | `ProjUpdate` | Fully implemented, loops, format: uint16 id + int16 rot + 3x int16 pos |
+| 0x91 | PROJ_ADD | `ProjAdd` | Fully implemented, single, format: uint16 id + byte playerid + byte type + string template + int16 rot + 3x int16 pos |
+| 0x92 | PROJ_REMOVE | `ProjRemoved` | Fully implemented, single, uint16 id |
+| 0xFD | PRIVATEMESSAGE | (none) | Defined but no handler |
+| 0xFE | ERRORMESSAGE | (none) | Defined but no handler |
+
+**Q**: Can we get protocol sheets for PROJ_ADD/UPDATE/REMOVE? They're critical for
+mortar/artillery tracking. Also: what are MARKER, PRIVATEMESSAGE, ERRORMESSAGE?
+
+---
+
+## 8. PROJ_ADD — Single vs Multi
+
+- Realitytracker reads PROJ_ADD as **single** (no loop)
+- Realitytracker reads PROJ_REMOVE as **single** (no loop, just `getUint16(pos,true)`)
+- PROJ_UPDATE **loops** `while (pos != length)`
+
+**Q**: Can PROJ_ADD or PROJ_REMOVE contain multiple records?
+
+---
+
+## 9. DODLIST — Team Value Range
+
+- **Protocol**: Team field is "Byte", values "(0,1,2)"
+- Team 0 is valid (neutral/unowned DOD areas)
+
+**Q**: When is team=0 used? Is it for map boundaries that apply to both teams?
+
+---
+
+## 10. ROUNDEND (0xF0) Handler Difference
+
+- **Protocol**: "No extra data in this message"
+- **Realitytracker**: Maps to `Stop` function (not `roundEnd`). The message handler
+  registered is actually the main `Stop` function (line 1968), not the `roundEnd` function
+  defined at line 1425. The `roundEnd` function exists but is unused — minor RT code issue.
+
+---
+
+## 11. Projectile Message Reordering in RT
+
+Realitytracker reorders projectile messages during initial parse (parser.js:1811-1819):
+```js
+if (messageType == MESSAGETYPE.PROJ_UPDATE || ...)
+    this.messages.splice(this._lasttickIndex, 0, message);
+```
+
+This inserts projectile messages *before* the preceding TICK message for interpolation
+purposes. This is a display optimization and not relevant to data parsing, but worth
+knowing — the actual wire order differs from RT's internal message order.
+
+---
+
+## Summary: What prdemos Does Today
+
+| Issue | prdemos choice | Matches |
+|-------|---------------|---------|
+| PLAYER_REMOVE | Single | Protocol |
+| VEHICLE_ADD | Loop | Protocol |
+| RALLY_ADD | Single | Protocol |
+| SQUAD_NAME | Loop | Realitytracker |
+| CACHE_REMOVE | Single | Protocol |
+| TICK delta | uint8 | Protocol |
+| Health (player) | int8 | Realitytracker |
+| Mapsize | Always read | Protocol (not guarded) |
+| isJoining | Read and use | Protocol |
+| Team+Squad | `& 0x0F` (4 bits) | RT SquadName |
+| Projectiles | All loop | Neither (RT: add/remove single, update loops) |
