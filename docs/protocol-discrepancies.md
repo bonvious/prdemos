@@ -69,6 +69,10 @@ regardless of the isJoining field.
 **Q**: Is Mapsize present in all demo files from version 3+? Or only from a certain date?
 Realitytracker guards against its absence, suggesting older v3 demos lack it.
 
+**Note**: go-prdemo reads Mapsize unconditionally (no guard). If CAS-ual-TY knows
+the current writer always emits it, the guard is only needed for pre-Oct-2018
+historical demos.
+
 ---
 
 ## 5. SERVERDETAILS — tickets1/tickets2 Team Assignment
@@ -129,14 +133,23 @@ mortar/artillery tracking. Also: what are MARKER, PRIVATEMESSAGE, ERRORMESSAGE?
 
 **Q**: Can PROJ_ADD or PROJ_REMOVE contain multiple records?
 
+**Note**: go-prdemo (CAS-ual-TY, has server licence / writer access) also reads
+PROJ_ADD and PROJ_REMOVE as single, matching RT. Only PROJ_UPDATE has a slice type.
+This is two independent implementations agreeing on single — prdemos may be wrong
+to loop all three.
+
 ---
 
-## 9. DODLIST — Team Value Range
+## 9. DODLIST — Team Value Range and Multiplicity
 
 - **Protocol**: Team field is "Byte", values "(0,1,2)"
 - Team 0 is valid (neutral/unowned DOD areas)
 
 **Q**: When is team=0 used? Is it for map boundaries that apply to both teams?
+
+**Multiplicity**: go-prdemo defines `DoDs []DoD` (multi-record per message).
+Realitytracker and prdemos both read single. If CAS-ual-TY's choice reflects
+writer knowledge, DOD_LIST can contain multiple records and prdemos should loop.
 
 ---
 
@@ -174,7 +187,7 @@ knowing — the actual wire order differs from RT's internal message order.
 | CACHE_REMOVE | Single | Protocol |
 | TICK delta | uint8 | Protocol |
 | Health (player) | int8 | Realitytracker |
-| Mapsize | Always read | Protocol (not guarded) |
+| Mapsize | Guarded (`None` if absent) | Realitytracker (guarded) |
 | isJoining | Read and use | Protocol |
 | Team+Squad | `& 0x0F` (4 bits) | RT SquadName |
 | Projectiles | All loop | Neither (RT: add/remove single, update loops) |
