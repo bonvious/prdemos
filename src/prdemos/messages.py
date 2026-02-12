@@ -316,7 +316,7 @@ class MapInfo:
 @dataclass(slots=True)
 class ServerDetails:
     version: int
-    demo_time_per_tick: float
+    demo_time_per_tick: float  # NOT the game tick rate (which is 0.04s, fixed).
     ip_port: str
     server_name: str
     max_players: int
