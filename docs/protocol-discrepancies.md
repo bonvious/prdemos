@@ -34,7 +34,7 @@ The protocol specifies one signedness, realitytracker reads another.
 |---------|-------|--------------|-------------|--------|
 | TICK (0xF1) | tick delta | "Byte" (unsigned) | `getInt8` (signed) | If delta > 127, signed wraps negative. Does this ever happen? |
 | SERVERDETAILS | Max Players | "Byte" (unsigned) | `getInt8` (signed) | Max 100 in PR, no practical issue |
-| SERVERDETAILS | Opfor/Blufor tickets | "uint16" (unsigned) | `getInt16` (signed) | Tickets unlikely > 32767, but spec says unsigned |
+| SERVERDETAILS | Opfor/Blufor tickets | "uint16" (unsigned) | `getInt16` (signed) | **Resolved**: developer confirmed writer uses int16. Spec was wrong. |
 | PLAYER_UPDATE | Health | "Byte" (unsigned) | `getInt8` (signed) | Health 0-100, no practical issue. But negative health? |
 | PLAYER_UPDATE | Vehicle Seat number | "Byte" (unsigned) | `getInt8` (signed) | Range [0-2], no issue |
 
@@ -52,7 +52,9 @@ The protocol specifies one signedness, realitytracker reads another.
 Additionally, when isAlive becomes true, realitytracker force-sets `Player.isJoining = false`
 regardless of the isJoining field.
 
-**Q**: Is isJoining still in the protocol? Should parsers use it or ignore it?
+**Resolved**: Developer says isJoining is redundant (Jul 2017): "Just set a player's
+isJoining to false the moment he spawns, does same exact thing." Still on the wire
+but safe to ignore — RT's approach of tracking first isAlive=true is equivalent.
 
 ---
 
@@ -73,6 +75,16 @@ Realitytracker guards against its absence, suggesting older v3 demos lack it.
 the current writer always emits it, the guard is only needed for pre-Oct-2018
 historical demos.
 
+### Additional ServerDetails fields (from CAS-ual-TY, has writer access)
+
+CAS-ual-TY comments on the protocol spec mention extra fields after MapSize.
+Two different descriptions exist — see "Unconfirmed: ServerDetails JSON Extension"
+section below for the latest (a JSON string blob, resolved May 2025).
+
+An earlier comment lists individual typed fields (server_type String,
+round_start_time_utc int, chat_enable/chat_team/chat_squad bools) — this may
+be an earlier proposal superseded by the JSON approach.
+
 ---
 
 ## 5. SERVERDETAILS — tickets1/tickets2 Team Assignment
@@ -83,9 +95,9 @@ The Tickets messages are TICKETS_TEAM1 (0x52) and TICKETS_TEAM2 (0x53).
 - Realitytracker stores ServerDetails tickets as `tickets1` / `tickets2` (positional)
   and TICKETS_TEAM1 also writes to `tickets1`.
 
-**Q**: Confirm: tickets1 = opfor = team 1? The naming "Opfor tickets" in the spec
-maps to team 1 since it's first, but this is implicit. Worth making explicit: is
-opfor *always* team 1 in the game engine?
+**Resolved**: Developer confirmed (Jul 2017): "opfor is actually 1 in the engine"
+and opfor comes before blufor on the wire. So: opfor = team 1, blufor = team 2,
+wire order is opfor first for both team names and tickets.
 
 ---
 
@@ -174,6 +186,21 @@ if (messageType == MESSAGETYPE.PROJ_UPDATE || ...)
 This inserts projectile messages *before* the preceding TICK message for interpolation
 purposes. This is a display optimization and not relevant to data parsing, but worth
 knowing — the actual wire order differs from RT's internal message order.
+
+---
+
+## Unconfirmed: ServerDetails JSON Extension
+
+From CAS-ual-TY's comments on the protocol spec (Jun-Jul 2024, resolved May 2025):
+
+After MapSize, the writer may append a **null-terminated JSON string** containing:
+- `type` (string): "public" / "private" / "local" / "coop"
+- `licenseKeyHash` (string): sha1 of server license key, null if type is not "public"
+- `briefingTime` (added Jan 2025)
+
+Not confirmed on the wire — tested v3 demos from Jan 2026 (Alliance EU server)
+and found zero bytes remaining after MapSize. Either the server hadn't updated
+or the feature is not yet deployed. Parse with a guard if present.
 
 ---
 
