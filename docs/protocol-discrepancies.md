@@ -147,9 +147,10 @@ to loop all three.
 
 **Q**: When is team=0 used? Is it for map boundaries that apply to both teams?
 
-**Multiplicity**: go-prdemo defines `DoDs []DoD` (multi-record per message).
-Realitytracker and prdemos both read single. If CAS-ual-TY's choice reflects
-writer knowledge, DOD_LIST can contain multiple records and prdemos should loop.
+**Multiplicity**: Protocol doesn't specify. Both realitytracker (`while (pos != length)`
+loop, pushes to `currentDODList` array) and go-prdemo (`DoDs []DoD` slice type) read
+multiple records per message. Confirmed with real demo data: test fixture has 3 DoD
+records in one message. prdemos fixed to loop.
 
 ---
 
@@ -190,4 +191,5 @@ knowing — the actual wire order differs from RT's internal message order.
 | Mapsize | Guarded (`None` if absent) | Realitytracker (guarded) |
 | isJoining | Read and use | Protocol |
 | Team+Squad | `& 0x0F` (4 bits) | RT SquadName |
+| DOD_LIST | Loop | Both (RT and go-prdemo) |
 | Projectiles | All loop | Neither (RT: add/remove single, update loops) |

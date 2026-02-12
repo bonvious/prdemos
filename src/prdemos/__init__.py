@@ -43,7 +43,7 @@ from prdemos.messages import (
     # Objectives
     Flag, FlagList, FlagUpdate,
     CacheAdd, CachesAdd, CacheRemove, CacheReveal, CachesReveal,
-    IntelChange, DodPoint, DodList,
+    IntelChange, DodPoint, Dod, DodList,
     # Projectiles
     ProjAdd, ProjsAdd, ProjUpdate, ProjsUpdate, ProjRemove, ProjsRemove,
     # Meta

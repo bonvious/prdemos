@@ -252,12 +252,17 @@ class DodPoint:
 
 
 @dataclass(slots=True)
-class DodList:
+class Dod:
     team: int
     inverted: int
     dod_type: int
     num_points: int
     points: list[DodPoint]
+
+
+@dataclass(slots=True)
+class DodList:
+    dods: list[Dod]
 
 
 # Projectiles

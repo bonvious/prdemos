@@ -14,7 +14,7 @@ from prdemos.messages import (
     # Teams
     FobAdd, FobsAdd, FobRemove, FobsRemove, RallyAdd, RallyRemove, SquadName, SquadNames, SLOrder, SLOrders, Tickets,
     # Objectives
-    Flag, FlagList, FlagUpdate, CacheAdd, CachesAdd, CacheRemove, CacheReveal, CachesReveal, IntelChange, DodPoint, DodList,
+    Flag, FlagList, FlagUpdate, CacheAdd, CachesAdd, CacheRemove, CacheReveal, CachesReveal, IntelChange, DodPoint, Dod, DodList,
     # Projectiles
     ProjAdd, ProjsAdd, ProjUpdate, ProjsUpdate, ProjRemove, ProjsRemove,
     # Meta
@@ -329,14 +329,17 @@ def parse_intel_change(buf: Buffer) -> IntelChange:
 
 
 def parse_dod_list(buf: Buffer) -> DodList:
-    team = buf.read_uint8()
-    inverted = buf.read_uint8()
-    dod_type = buf.read_uint8()
-    num_points = buf.read_uint8()
-    points = []
-    for _ in range(num_points):
-        points.append(DodPoint(buf.read_float(), buf.read_float()))
-    return DodList(team, inverted, dod_type, num_points, points)
+    dods = []
+    while buf.remaining() > 0:
+        team = buf.read_uint8()
+        inverted = buf.read_uint8()
+        dod_type = buf.read_uint8()
+        num_points = buf.read_uint8()
+        points = []
+        for _ in range(num_points):
+            points.append(DodPoint(buf.read_float(), buf.read_float()))
+        dods.append(Dod(team, inverted, dod_type, num_points, points))
+    return DodList(dods)
 
 
 # Projectile parsers
