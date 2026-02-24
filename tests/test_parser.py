@@ -13,7 +13,7 @@ from prdemos.messages import (
     # Vehicles
     VehicleAdd, VehiclesAdd, VehicleUpdate, VehiclesUpdate, VehicleDestroyed,
     # Teams
-    FobAdd, FobsAdd, FobRemove, FobsRemove, RallyAdd, RallyRemove, SquadName, SLOrder, SLOrders, Tickets,
+    FobAdd, FobsAdd, FobRemove, FobsRemove, RallyAdd, RalliesAdd, RallyRemove, SquadName, SquadNames, SLOrder, SLOrders, Tickets,
     # Objectives
     Flag, FlagList, FlagUpdate, CacheAdd, CachesAdd, CacheRemove, CacheReveal, CachesReveal, IntelChange, DodPoint, DodList,
     # Meta
@@ -24,7 +24,7 @@ from prdemos.parser import (
     parse_kill, parse_revive, parse_chat,
     parse_player_add, parse_player_remove, parse_player_update, parse_kit_allocated,
     parse_vehicle_add, parse_vehicle_update, parse_vehicle_destroyed,
-    parse_fob_add, parse_fob_remove, parse_rally_add, parse_rally_remove, parse_squad_name, parse_sl_orders, parse_tickets,
+    parse_fob_add, parse_fob_remove, parse_rally_add, parse_rally_remove, parse_squad_names, parse_sl_orders, parse_tickets_team1,
     parse_flag_list, parse_flag_update, parse_cache_add, parse_cache_remove, parse_cache_reveal, parse_intel_change, parse_dod_list,
     parse_server_details, parse_ticks, parse_roundend,
 )
@@ -247,29 +247,38 @@ class TestTeamParsers:
         assert result == FobsRemove(fobs=[FobRemove(id=1), FobRemove(id=2)])
 
     def test_parse_rally_add(self):
-        buf = Buffer(b"\x83\x01\x00\x02\x00\x03\x00")  # 0x83 = team 8, squad 3
+        buf = Buffer(b"\x83\x01\x00\x02\x00\x03\x00")  # 0x83 = team 2, squad 3
         result = parse_rally_add(buf)
-        assert result == RallyAdd(team=8, squad=3, position=Position(1, 2, 3))
+        assert result == RalliesAdd(rallies=[RallyAdd(team=2, squad=3, position=Position(1, 2, 3))])
+
+    def test_parse_rally_add_multi(self):
+        # Two rallies packed: 0x83 = team 2 squad 3, 0x02 = team 1 squad 2
+        buf = Buffer(b"\x83\x01\x00\x02\x00\x03\x00\x02\x04\x00\x05\x00\x06\x00")
+        result = parse_rally_add(buf)
+        assert result == RalliesAdd(rallies=[
+            RallyAdd(team=2, squad=3, position=Position(1, 2, 3)),
+            RallyAdd(team=1, squad=2, position=Position(4, 5, 6)),
+        ])
 
     def test_parse_rally_remove(self):
-        buf = Buffer(b"\x83")  # 0x83 = team 8, squad 3
+        buf = Buffer(b"\x83")  # 0x83 = team 2, squad 3
         result = parse_rally_remove(buf)
-        assert result == RallyRemove(team=8, squad=3)
+        assert result == RallyRemove(team=2, squad=3)
 
-    def test_parse_squad_name(self):
-        buf = Buffer(b"\x82Alpha\x00")  # 0x82 = team 8, squad 2
-        result = parse_squad_name(buf)
-        assert result == SquadName(team=8, squad=2, name="Alpha")
+    def test_parse_squad_names(self):
+        buf = Buffer(b"\x82Alpha\x00")  # 0x82 = team 2, squad 2
+        result = parse_squad_names(buf)
+        assert result == SquadNames(names=[SquadName(team=2, squad=2, name="Alpha")])
 
     def test_parse_sl_orders(self):
-        raw = b"\x83\x05\x0a\x00\x14\x00\x1e\x00"  # 0x83 = team 8, squad 3
+        raw = b"\x83\x05\x0a\x00\x14\x00\x1e\x00"  # 0x83 = team 2, squad 3
         result = parse_sl_orders(Buffer(raw))
-        assert result == SLOrders(orders=[SLOrder(team=8, squad=3, order_type=5, position=Position(10, 20, 30))])
+        assert result == SLOrders(orders=[SLOrder(team=2, squad=3, order_type=5, position=Position(10, 20, 30))])
 
     def test_parse_tickets(self):
         buf = Buffer(b"\xe8\x03")
-        result = parse_tickets(buf)
-        assert result == Tickets(tickets=1000)
+        result = parse_tickets_team1(buf)
+        assert result == Tickets(team=1, tickets=1000)
 
 
 class TestObjectiveParsers:

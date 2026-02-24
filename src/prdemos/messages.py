@@ -157,6 +157,11 @@ class RallyAdd:
 
 
 @dataclass(slots=True)
+class RalliesAdd:
+    rallies: list[RallyAdd]
+
+
+@dataclass(slots=True)
 class RallyRemove:
     team: int
     squad: int
@@ -357,7 +362,7 @@ Message = (
     FobsAdd | FobsRemove |
     FlagUpdate | FlagList |
     Kill | Chat | Tickets |
-    RallyAdd | RallyRemove |
+    RalliesAdd | RallyRemove |
     CachesAdd | CacheRemove | CachesReveal | IntelChange |
     ProjsUpdate | ProjsAdd | ProjsRemove |
     Revive | KitAllocated | SquadNames | SLOrders |

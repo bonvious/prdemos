@@ -12,7 +12,7 @@ from prdemos.messages import (
     # Vehicles
     VehicleAdd, VehiclesAdd, VehicleUpdate, VehiclesUpdate, VehicleDestroyed,
     # Teams
-    FobAdd, FobsAdd, FobRemove, FobsRemove, RallyAdd, RallyRemove, SquadName, SquadNames, SLOrder, SLOrders, Tickets,
+    FobAdd, FobsAdd, FobRemove, FobsRemove, RallyAdd, RalliesAdd, RallyRemove, SquadName, SquadNames, SLOrder, SLOrders, Tickets,
     # Objectives
     Flag, FlagList, FlagUpdate, CacheAdd, CachesAdd, CacheRemove, CacheReveal, CachesReveal, IntelChange, DodPoint, Dod, DodList,
     # Projectiles
@@ -239,15 +239,18 @@ def parse_fob_remove(buf: Buffer) -> FobsRemove:
 
 
 def _unpack_team_squad(packed: int) -> tuple[int, int]:
-    """Decode packed team/squad byte: bit 7 = team (0=1, 1=2), low nibble = squad."""
+    """Decode packed team/squad byte: bit 7 = team (0=1, 1=2), low 7 bits = squad."""
     team = 2 if packed > 127 else 1
-    squad = packed & 0x0F
+    squad = packed & 0x7F
     return team, squad
 
 
-def parse_rally_add(buf: Buffer) -> RallyAdd:
-    team, squad = _unpack_team_squad(buf.read_uint8())
-    return RallyAdd(team, squad, buf.read_position())
+def parse_rally_add(buf: Buffer) -> RalliesAdd:
+    rallies = []
+    while buf.remaining() > 0:
+        team, squad = _unpack_team_squad(buf.read_uint8())
+        rallies.append(RallyAdd(team, squad, buf.read_position()))
+    return RalliesAdd(rallies)
 
 
 def parse_rally_remove(buf: Buffer) -> RallyRemove:

@@ -39,7 +39,7 @@ from prdemos.messages import (
     VehicleAdd, VehiclesAdd, VehicleUpdate, VehiclesUpdate, VehicleDestroyed,
     # Teams
     FobAdd, FobsAdd, FobRemove, FobsRemove,
-    RallyAdd, RallyRemove, SquadName, SquadNames, SLOrder, SLOrders, Tickets,
+    RallyAdd, RalliesAdd, RallyRemove, SquadName, SquadNames, SLOrder, SLOrders, Tickets,
     # Objectives
     Flag, FlagList, FlagUpdate,
     CacheAdd, CachesAdd, CacheRemove, CacheReveal, CachesReveal,

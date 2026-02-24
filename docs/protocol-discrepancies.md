@@ -14,15 +14,16 @@ These messages disagree on whether a single message can contain one record or ma
 
 | Message | Protocol says | Realitytracker does | Notes |
 |---------|--------------|-------------------|-------|
-| PLAYER_REMOVE (0x12) | "One player maximum" | Loops `while (pos != length)` | **Q**: Can the game ever pack multiple removes? |
-| VEHICLE_ADD (0x21) | "May contain one or more" | Reads single (no loop) | **Q**: RT potentially drops vehicles if >1 packed. Bug in RT? |
-| RALLY_ADD (0x60) | "Contains only one rally." | Loops `while (pos != length)` | RT loop is harmless if always 1, but why loop? |
-| SQUAD_NAME (0xA2) | "always one per message" | Loops `while (pos != length)` | RT loop is harmless if always 1, but we've seen multiple in real demos |
-| CACHE_REMOVE (0x71) | "Maximum one per message" | Loops `while (pos != length)` | RT loop is harmless if always 1 |
+| PLAYER_REMOVE (0x12) | "One player maximum" | Loops `while (pos != length)` | **Resolved**: Writer always sends `struct.pack('<B', p.index)` — one byte, one player. Loop is harmless but unnecessary. |
+| VEHICLE_ADD (0x21) | "May contain one or more" | Reads single (no loop) | **Resolved**: `newVehicle()` writes single; `sendAll()` packs all vehicles in a loop. Multiple records confirmed possible. RT parser is buggy — drops vehicles after the first on initial sync. |
+| RALLY_ADD (0x60) | "Contains only one rally." | Loops `while (pos != length)` | **Resolved**: `addRally()` writes single; `sendAll()` packs all rallies. Multiple records possible. Protocol note describes incremental updates only. RT loop is correct. |
+| SQUAD_NAME (0xA2) | "always one per message" | Loops `while (pos != length)` | **Resolved**: `newSquad()` writes single; `sendAll()` packs all squad names. Multiple confirmed in real demos. RT loop is correct. |
+| CACHE_REMOVE (0x71) | "Maximum one per message" | Loops `while (pos != length)` | **Resolved**: `cacheDestroyed()` writes `struct.pack('<B', cache.index)` — single byte. Protocol is correct. RT loop is harmless. |
 
-**Q**: Are the protocol doc multiplicity notes aspirational (what the game currently sends)
-or normative (what parsers must handle)? Realitytracker plays it safe with loops on most
-messages, suggesting the doc describes typical behavior rather than hard limits.
+**Resolved**: Protocol multiplicity notes describe incremental event messages only.
+`sendAll()` (sent on round start or new client connect) packs multiple records per
+message for VEHICLE_ADD, RALLY_ADD, SQUAD_NAME. Parsers must loop all three.
+PLAYER_REMOVE and CACHE_REMOVE are event-only (no bulk send path) — single is safe.
 
 ---
 
@@ -30,16 +31,13 @@ messages, suggesting the doc describes typical behavior rather than hard limits.
 
 The protocol specifies one signedness, realitytracker reads another.
 
-| Message | Field | Protocol type | RT reads as | Impact |
-|---------|-------|--------------|-------------|--------|
-| TICK (0xF1) | tick delta | "Byte" (unsigned) | `getInt8` (signed) | If delta > 127, signed wraps negative. Does this ever happen? |
-| SERVERDETAILS | Max Players | "Byte" (unsigned) | `getInt8` (signed) | Max 100 in PR, no practical issue |
-| SERVERDETAILS | Opfor/Blufor tickets | "uint16" (unsigned) | `getInt16` (signed) | **Resolved**: developer confirmed writer uses int16. Spec was wrong. |
-| PLAYER_UPDATE | Health | "Byte" (unsigned) | `getInt8` (signed) | Health 0-100, no practical issue. But negative health? |
-| PLAYER_UPDATE | Vehicle Seat number | "Byte" (unsigned) | `getInt8` (signed) | Range [0-2], no issue |
-
-**Q**: Are these intentional? For health in particular — can a player have negative health
-(e.g. -1 = incapacitated)?
+| Message | Field | Protocol type | RT reads as | Writer packs as | Verdict |
+|---------|-------|--------------|-------------|-----------------|---------|
+| TICK (0xF1) | tick delta | "Byte" (unsigned) | `getInt8` (signed) | `struct.pack('<B', delta)` uint8, capped at 255 | **Protocol correct. RT is wrong** — delta 128-255 would read as negative. prdemos uses uint8 = correct. |
+| SERVERDETAILS | Max Players | "Byte" (unsigned) | `getInt8` (signed) | `struct.pack('<B', cls.maxPlayers)` uint8 | Max 100 in PR, no practical issue either way. |
+| SERVERDETAILS | Opfor/Blufor tickets | "uint16" (unsigned) | `getInt16` (signed) | `struct.pack('<H', ...)` uint16 | **Resolved**: developer confirmed writer uses int16. Spec was wrong. (Note: `updateTickets` sends int16 `struct.pack('<h', remaining)` which can be negative — signed on wire.) |
+| PLAYER_UPDATE | Health | "Byte" (unsigned) | `getInt8` (signed) | `struct.pack('<b', int(self.health))` int8 | **RT correct, Protocol wrong**. Writer explicitly uses signed byte. Value -2 used for "invalid state" (health out of [0,100] range). |
+| PLAYER_UPDATE | Vehicle Seat number | "Byte" (unsigned) | `getInt8` (signed) | `struct.pack('<B', self.vehicleslot)` uint8 | Range [0-2], no practical issue either way. |
 
 ---
 
@@ -113,8 +111,10 @@ Realitytracker is inconsistent in how it extracts the squad number:
 | Rally/SLOrder | `TeamSquad % 128` | 7 bits (0-127) |
 | SquadName | `teamsquad & 0x0F` | 4 bits (0-15) |
 
-**Q**: Is the squad number always in the low nibble (4 bits, max 15)? Or the low 7 bits?
-PR has max 9 squads per team so both work, but the inconsistency is suspicious.
+**Resolved from writer**: All messages use the same encoding: `(team-1) * 128 + squad`
+(e.g. `addRally`, `newSquad`, `serializeRally`, `delRally`). Squad is bits 0-6 (low 7 bits,
+mask `& 0x7F` or `% 128`). RT's `& 0x0F` for SquadName is technically incorrect but
+works in practice (PR max 9 squads ≤ 15). Use `% 128` / `& 0x7F` as canonical.
 
 ---
 
@@ -206,17 +206,17 @@ or the feature is not yet deployed. Parse with a guard if present.
 
 ## Summary: What prdemos Does Today
 
-| Issue | prdemos choice | Matches |
-|-------|---------------|---------|
-| PLAYER_REMOVE | Single | Protocol |
-| VEHICLE_ADD | Loop | Protocol |
-| RALLY_ADD | Single | Protocol |
-| SQUAD_NAME | Loop | Realitytracker |
-| CACHE_REMOVE | Single | Protocol |
-| TICK delta | uint8 | Protocol |
-| Health (player) | int8 | Realitytracker |
-| Mapsize | Guarded (`None` if absent) | Realitytracker (guarded) |
-| isJoining | Read and use | Protocol |
-| Team+Squad | `& 0x0F` (4 bits) | RT SquadName |
-| DOD_LIST | Loop | Both (RT and go-prdemo) |
-| Projectiles | All loop | Neither (RT: add/remove single, update loops) |
+| Issue | prdemos choice | Matches | Notes |
+|-------|---------------|---------|-------|
+| PLAYER_REMOVE | Single | Protocol | Writer confirmed single |
+| VEHICLE_ADD | Loop | Protocol | Writer confirmed multi possible in sendAll |
+| RALLY_ADD | Single | Protocol | **Wrong**: sendAll packs multiple — should loop |
+| SQUAD_NAME | Loop | Realitytracker | Writer confirmed multi in sendAll |
+| CACHE_REMOVE | Single | Protocol | Writer confirmed single |
+| TICK delta | uint8 | Protocol | Writer confirmed uint8, capped at 255 |
+| Health (player) | int8 | Realitytracker | Writer confirmed int8; -2 used for invalid state |
+| Mapsize | Guarded (`None` if absent) | Realitytracker (guarded) | |
+| isJoining | Read and use | Protocol | |
+| Team+Squad | `& 0x0F` (4 bits) | RT SquadName | **Wrong**: writer uses low 7 bits — should use `% 128` |
+| DOD_LIST | Loop | Both (RT and go-prdemo) | |
+| Projectiles | All loop | Neither (RT: add/remove single, update loops) | |
