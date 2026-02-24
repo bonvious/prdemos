@@ -313,9 +313,9 @@ class TestObjectiveParsers:
     def test_parse_dod_list(self):
         raw = b"\x01\x00\x00\x01\x00\x00\x80\x3f\x00\x00\x00\x40"
         result = parse_dod_list(Buffer(raw))
-        assert result.team == 1
-        assert result.num_points == 1
-        assert result.points == [DodPoint(x=1.0, z=2.0)]
+        assert result.dods[0].team == 1
+        assert result.dods[0].num_points == 1
+        assert result.dods[0].points == [DodPoint(x=1.0, z=2.0)]
 
 
 class TestParse:
