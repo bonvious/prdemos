@@ -160,8 +160,8 @@ class TestMetaParsers:
         assert result.server_name == "Test Server"
         assert result.max_players == 64
         assert result.map == MapInfo(name="kashan_desert", gamemode="gpm_cq", layer=64)
-        assert result.blufor_team == "USA"
-        assert result.opfor_team == "MEC"
+        assert result.opfor_team == "USA"
+        assert result.blufor_team == "MEC"
         assert result.tickets1 == 1000
         assert result.tickets2 == 2000
 

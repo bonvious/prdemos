@@ -97,6 +97,21 @@ The Tickets messages are TICKETS_TEAM1 (0x52) and TICKETS_TEAM2 (0x53).
 and opfor comes before blufor on the wire. So: opfor = team 1, blufor = team 2,
 wire order is opfor first for both team names and tickets.
 
+**Writer variable naming is backwards** (confirmed from realitytracker.py source):
+```python
+BLUFOR = 1   # misleading — this is actually opfor in PR
+OPFOR  = 2   # misleading — this is actually blufor in PR
+
+cls.teamnameBlu = bf2.gameLogic.getTeamName(BLUFOR)  # = opfor team name (e.g. Russia)
+cls.teamnameOp  = bf2.gameLogic.getTeamName(OPFOR)   # = blufor team name (e.g. USA)
+
+# Wire order in ServerDetails header:
+message += cls.teamnameBlu + '\x00' + cls.teamnameOp + '\x00'
+# → opfor name first, blufor name second
+```
+The variable names are backwards relative to what they hold. Wire order is still
+opfor-first. Parsers must read first string as opfor, second as blufor.
+
 ---
 
 ## 6. Team+Squad Byte — Bit Extraction Inconsistency in RT
