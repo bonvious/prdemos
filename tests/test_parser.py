@@ -13,7 +13,7 @@ from prdemos.messages import (
     # Vehicles
     VehicleAdd, VehiclesAdd, VehicleUpdate, VehiclesUpdate, VehicleDestroyed,
     # Teams
-    FobAdd, FobsAdd, FobRemove, FobsRemove, RallyAdd, RalliesAdd, RallyRemove, SquadName, SquadNames, SLOrder, SLOrders, Tickets,
+    FobAdd, FobsAdd, FobRemove, FobsRemove, RallyAdd, RalliesAdd, RallyRemove, SquadName, SquadNames, SLOrder, SLOrders, Tickets, TeamSquad,
     # Objectives
     Flag, FlagList, FlagUpdate, CacheAdd, CachesAdd, CacheRemove, CacheReveal, CachesReveal, IntelChange, DodPoint, DodList,
     # Meta
@@ -249,31 +249,31 @@ class TestTeamParsers:
     def test_parse_rally_add(self):
         buf = Buffer(b"\x83\x01\x00\x02\x00\x03\x00")  # 0x83 = team 2, squad 3
         result = parse_rally_add(buf)
-        assert result == RalliesAdd(rallies=[RallyAdd(team=2, squad=3, position=Position(1, 2, 3))])
+        assert result == RalliesAdd(rallies=[RallyAdd(TeamSquad(2, 3), Position(1, 2, 3))])
 
     def test_parse_rally_add_multi(self):
         # Two rallies packed: 0x83 = team 2 squad 3, 0x02 = team 1 squad 2
         buf = Buffer(b"\x83\x01\x00\x02\x00\x03\x00\x02\x04\x00\x05\x00\x06\x00")
         result = parse_rally_add(buf)
         assert result == RalliesAdd(rallies=[
-            RallyAdd(team=2, squad=3, position=Position(1, 2, 3)),
-            RallyAdd(team=1, squad=2, position=Position(4, 5, 6)),
+            RallyAdd(TeamSquad(2, 3), Position(1, 2, 3)),
+            RallyAdd(TeamSquad(1, 2), Position(4, 5, 6)),
         ])
 
     def test_parse_rally_remove(self):
         buf = Buffer(b"\x83")  # 0x83 = team 2, squad 3
         result = parse_rally_remove(buf)
-        assert result == RallyRemove(team=2, squad=3)
+        assert result == RallyRemove(TeamSquad(2, 3))
 
     def test_parse_squad_names(self):
         buf = Buffer(b"\x82Alpha\x00")  # 0x82 = team 2, squad 2
         result = parse_squad_names(buf)
-        assert result == SquadNames(names=[SquadName(team=2, squad=2, name="Alpha")])
+        assert result == SquadNames(names=[SquadName(TeamSquad(2, 2), "Alpha")])
 
     def test_parse_sl_orders(self):
         raw = b"\x83\x05\x0a\x00\x14\x00\x1e\x00"  # 0x83 = team 2, squad 3
         result = parse_sl_orders(Buffer(raw))
-        assert result == SLOrders(orders=[SLOrder(team=2, squad=3, order_type=5, position=Position(10, 20, 30))])
+        assert result == SLOrders(orders=[SLOrder(TeamSquad(2, 3), 5, Position(10, 20, 30))])
 
     def test_parse_tickets(self):
         buf = Buffer(b"\xe8\x03")

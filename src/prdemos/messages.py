@@ -10,6 +10,15 @@ class Position(NamedTuple):
     z: int  # north/south
 
 
+class TeamSquad(NamedTuple):
+    team: int   # 1 or 2
+    squad: int  # squad number within team
+
+    @classmethod
+    def from_packed(cls, v: int) -> "TeamSquad":
+        return cls(team=2 if v >= 128 else 1, squad=v & 0x7F)
+
+
 # Combat
 
 @dataclass(slots=True)
@@ -151,8 +160,7 @@ class FobsRemove:
 
 @dataclass(slots=True)
 class RallyAdd:
-    team: int
-    squad: int
+    team_squad: TeamSquad
     position: Position
 
 
@@ -163,14 +171,12 @@ class RalliesAdd:
 
 @dataclass(slots=True)
 class RallyRemove:
-    team: int
-    squad: int
+    team_squad: TeamSquad
 
 
 @dataclass(slots=True)
 class SquadName:
-    team: int
-    squad: int
+    team_squad: TeamSquad
     name: str
 
 
@@ -181,8 +187,7 @@ class SquadNames:
 
 @dataclass(slots=True)
 class SLOrder:
-    team: int
-    squad: int
+    team_squad: TeamSquad
     order_type: int
     position: Position
 

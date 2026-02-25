@@ -12,7 +12,7 @@ from prdemos.messages import (
     # Vehicles
     VehicleAdd, VehiclesAdd, VehicleUpdate, VehiclesUpdate, VehicleDestroyed,
     # Teams
-    FobAdd, FobsAdd, FobRemove, FobsRemove, RallyAdd, RalliesAdd, RallyRemove, SquadName, SquadNames, SLOrder, SLOrders, Tickets,
+    FobAdd, FobsAdd, FobRemove, FobsRemove, RallyAdd, RalliesAdd, RallyRemove, SquadName, SquadNames, SLOrder, SLOrders, Tickets, TeamSquad,
     # Objectives
     Flag, FlagList, FlagUpdate, CacheAdd, CachesAdd, CacheRemove, CacheReveal, CachesReveal, IntelChange, DodPoint, Dod, DodList,
     # Projectiles
@@ -238,42 +238,29 @@ def parse_fob_remove(buf: Buffer) -> FobsRemove:
     return FobsRemove(fobs)
 
 
-def _unpack_team_squad(packed: int) -> tuple[int, int]:
-    """Decode packed team/squad byte: bit 7 = team (0=1, 1=2), low 7 bits = squad."""
-    team = 2 if packed > 127 else 1
-    squad = packed & 0x7F
-    return team, squad
-
-
 def parse_rally_add(buf: Buffer) -> RalliesAdd:
     rallies = []
     while buf.remaining() > 0:
-        team, squad = _unpack_team_squad(buf.read_uint8())
-        rallies.append(RallyAdd(team, squad, buf.read_position()))
+        rallies.append(RallyAdd(TeamSquad.from_packed(buf.read_uint8()), buf.read_position()))
     return RalliesAdd(rallies)
 
 
 def parse_rally_remove(buf: Buffer) -> RallyRemove:
-    team, squad = _unpack_team_squad(buf.read_uint8())
-    return RallyRemove(team, squad)
+    return RallyRemove(TeamSquad.from_packed(buf.read_uint8()))
 
 
 def parse_squad_names(buf: Buffer) -> SquadNames:
     names = []
     while buf.remaining() > 0:
-        team, squad = _unpack_team_squad(buf.read_uint8())
-        name = buf.read_string()
-        names.append(SquadName(team, squad, name))
+        names.append(SquadName(TeamSquad.from_packed(buf.read_uint8()), buf.read_string()))
     return SquadNames(names)
 
 
 def parse_sl_orders(buf: Buffer) -> SLOrders:
     orders = []
     while buf.remaining() > 0:
-        team, squad = _unpack_team_squad(buf.read_uint8())
         orders.append(SLOrder(
-            team=team,
-            squad=squad,
+            team_squad=TeamSquad.from_packed(buf.read_uint8()),
             order_type=buf.read_uint8(),
             position=buf.read_position(),
         ))
