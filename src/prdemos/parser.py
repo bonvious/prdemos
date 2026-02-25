@@ -1,24 +1,73 @@
-"""PRdemo binary parser."""
+"""PRdemo binary parser.
+
+Parser functions ordered by protocol opcode (0x00..0xF1), matching realitytracker convention.
+"""
 
 import struct
 from typing import Iterator
 
 from prdemos.messages import (
-    Position,
-    # Combat
-    Kill, Revive, Chat,
-    # Players
-    PlayerAdd, PlayersAdd, PlayerRemove, PlayerVehicle, PlayerUpdate, PlayersUpdate, KitAllocated,
-    # Vehicles
-    VehicleAdd, VehiclesAdd, VehicleUpdate, VehiclesUpdate, VehicleDestroyed,
-    # Teams
-    FobAdd, FobsAdd, FobRemove, FobsRemove, RallyAdd, RalliesAdd, RallyRemove, SquadName, SquadNames, SLOrder, SLOrders, Tickets, TeamSquad,
-    # Objectives
-    Flag, FlagList, FlagUpdate, CacheAdd, CachesAdd, CacheRemove, CacheReveal, CachesReveal, IntelChange, DodPoint, Dod, DodList,
-    # Projectiles
-    ProjAdd, ProjsAdd, ProjUpdate, ProjsUpdate, ProjRemove, ProjsRemove,
-    # Meta
-    MapInfo, ServerDetails, Ticks, RoundEnd,
+    Position, TeamSquad,
+    # 0x00
+    MapInfo, ServerDetails,
+    # 0x01
+    DodPoint, Dod, DodList,
+    # 0x10
+    PlayerVehicle, PlayerUpdate, PlayersUpdate,
+    # 0x11
+    PlayerAdd, PlayersAdd,
+    # 0x12
+    PlayerRemove,
+    # 0x20
+    VehicleUpdate, VehiclesUpdate,
+    # 0x21
+    VehicleAdd, VehiclesAdd,
+    # 0x22
+    VehicleDestroyed,
+    # 0x30
+    FobAdd, FobsAdd,
+    # 0x31
+    FobRemove, FobsRemove,
+    # 0x40
+    FlagUpdate,
+    # 0x41
+    Flag, FlagList,
+    # 0x50
+    Kill,
+    # 0x51
+    Chat,
+    # 0x52/0x53
+    Tickets,
+    # 0x60
+    RallyAdd, RalliesAdd,
+    # 0x61
+    RallyRemove,
+    # 0x70
+    CacheAdd, CachesAdd,
+    # 0x71
+    CacheRemove,
+    # 0x72
+    CacheReveal, CachesReveal,
+    # 0x73
+    IntelChange,
+    # 0x90
+    ProjUpdate, ProjsUpdate,
+    # 0x91
+    ProjAdd, ProjsAdd,
+    # 0x92
+    ProjRemove, ProjsRemove,
+    # 0xA0
+    Revive,
+    # 0xA1
+    KitAllocated,
+    # 0xA2
+    SquadName, SquadNames,
+    # 0xA3
+    SLOrder, SLOrders,
+    # 0xF0
+    RoundEnd,
+    # 0xF1
+    Ticks,
     # Other
     UnknownMessage, Message,
 )
@@ -90,37 +139,49 @@ class Buffer:
         return len(self._data) - self._pos
 
 
-# Combat parsers
+# 0x00 ServerDetails
 
-def parse_kill(buf: Buffer) -> Kill:
-    return Kill(buf.read_uint8(), buf.read_uint8(), buf.read_string())
+def parse_server_details(buf: Buffer) -> ServerDetails:
+    return ServerDetails(
+        version=buf.read_int32(),
+        demo_time_per_tick=buf.read_float(),
+        ip_port=buf.read_string(),
+        server_name=buf.read_string(),
+        max_players=buf.read_uint8(),
+        round_length=buf.read_uint16(),
+        briefing_time=buf.read_uint16(),
+        map=MapInfo(
+            name=buf.read_string(),
+            gamemode=buf.read_string(),
+            layer=buf.read_uint8(),
+        ),
+        opfor_team=buf.read_string(),
+        blufor_team=buf.read_string(),
+        start_time=buf.read_int32(),
+        tickets1=buf.read_uint16(),
+        tickets2=buf.read_uint16(),
+        # Added Oct 2018; absent in older demos. RT defaults to 2 — may be actual writer default.
+        map_size=buf.read_float() if buf.remaining() >= 4 else None,
+    )
 
 
-def parse_revive(buf: Buffer) -> Revive:
-    return Revive(buf.read_uint8(), buf.read_uint8())
+# 0x01 DodList
 
-
-def parse_chat(buf: Buffer) -> Chat:
-    return Chat(buf.read_uint8(), buf.read_uint8(), buf.read_string())
-
-
-# Player parsers
-
-def parse_player_add(buf: Buffer) -> PlayersAdd:
-    players = []
+def parse_dod_list(buf: Buffer) -> DodList:
+    dods = []
     while buf.remaining() > 0:
-        players.append(PlayerAdd(
-            id=buf.read_uint8(),
-            ign=buf.read_string(),
-            hash=buf.read_string(),
-            ip=buf.read_string(),
-        ))
-    return PlayersAdd(players)
+        team = buf.read_uint8()
+        inverted = buf.read_uint8()
+        dod_type = buf.read_uint8()
+        num_points = buf.read_uint8()
+        points = []
+        for _ in range(num_points):
+            points.append(DodPoint(buf.read_float(), buf.read_float()))
+        dods.append(Dod(team, inverted, dod_type, num_points, points))
+    return DodList(dods)
 
 
-def parse_player_remove(buf: Buffer) -> PlayerRemove:
-    return PlayerRemove(buf.read_uint8())
-
+# 0x10 PlayerUpdate
 
 def parse_player_update(buf: Buffer) -> PlayersUpdate:
     players = []
@@ -173,22 +234,27 @@ def parse_player_update(buf: Buffer) -> PlayersUpdate:
     return PlayersUpdate(players)
 
 
-def parse_kit_allocated(buf: Buffer) -> KitAllocated:
-    return KitAllocated(buf.read_uint8(), buf.read_string())
+# 0x11 PlayerAdd
 
-
-# Vehicle parsers
-
-def parse_vehicle_add(buf: Buffer) -> VehiclesAdd:
-    vehicles = []
+def parse_player_add(buf: Buffer) -> PlayersAdd:
+    players = []
     while buf.remaining() > 0:
-        vehicles.append(VehicleAdd(
-            id=buf.read_int16(),
-            name=buf.read_string(),
-            max_health=buf.read_uint16(),
+        players.append(PlayerAdd(
+            id=buf.read_uint8(),
+            ign=buf.read_string(),
+            hash=buf.read_string(),
+            ip=buf.read_string(),
         ))
-    return VehiclesAdd(vehicles)
+    return PlayersAdd(players)
 
+
+# 0x12 PlayerRemove
+
+def parse_player_remove(buf: Buffer) -> PlayerRemove:
+    return PlayerRemove(buf.read_uint8())
+
+
+# 0x20 VehicleUpdate
 
 def parse_vehicle_update(buf: Buffer) -> VehiclesUpdate:
     vehicles = []
@@ -210,6 +276,21 @@ def parse_vehicle_update(buf: Buffer) -> VehiclesUpdate:
     return VehiclesUpdate(vehicles)
 
 
+# 0x21 VehicleAdd
+
+def parse_vehicle_add(buf: Buffer) -> VehiclesAdd:
+    vehicles = []
+    while buf.remaining() > 0:
+        vehicles.append(VehicleAdd(
+            id=buf.read_int16(),
+            name=buf.read_string(),
+            max_health=buf.read_uint16(),
+        ))
+    return VehiclesAdd(vehicles)
+
+
+# 0x22 VehicleDestroyed
+
 def parse_vehicle_destroyed(buf: Buffer) -> VehicleDestroyed:
     return VehicleDestroyed(
         id=buf.read_int16(),
@@ -218,7 +299,7 @@ def parse_vehicle_destroyed(buf: Buffer) -> VehicleDestroyed:
     )
 
 
-# Team parsers
+# 0x30 FobAdd
 
 def parse_fob_add(buf: Buffer) -> FobsAdd:
     fobs = []
@@ -231,6 +312,8 @@ def parse_fob_add(buf: Buffer) -> FobsAdd:
     return FobsAdd(fobs)
 
 
+# 0x31 FobRemove
+
 def parse_fob_remove(buf: Buffer) -> FobsRemove:
     fobs = []
     while buf.remaining() > 0:
@@ -238,44 +321,13 @@ def parse_fob_remove(buf: Buffer) -> FobsRemove:
     return FobsRemove(fobs)
 
 
-def parse_rally_add(buf: Buffer) -> RalliesAdd:
-    rallies = []
-    while buf.remaining() > 0:
-        rallies.append(RallyAdd(TeamSquad.from_packed(buf.read_uint8()), buf.read_position()))
-    return RalliesAdd(rallies)
+# 0x40 FlagUpdate
+
+def parse_flag_update(buf: Buffer) -> FlagUpdate:
+    return FlagUpdate(buf.read_int16(), buf.read_uint8())
 
 
-def parse_rally_remove(buf: Buffer) -> RallyRemove:
-    return RallyRemove(TeamSquad.from_packed(buf.read_uint8()))
-
-
-def parse_squad_names(buf: Buffer) -> SquadNames:
-    names = []
-    while buf.remaining() > 0:
-        names.append(SquadName(TeamSquad.from_packed(buf.read_uint8()), buf.read_string()))
-    return SquadNames(names)
-
-
-def parse_sl_orders(buf: Buffer) -> SLOrders:
-    orders = []
-    while buf.remaining() > 0:
-        orders.append(SLOrder(
-            team_squad=TeamSquad.from_packed(buf.read_uint8()),
-            order_type=buf.read_uint8(),
-            position=buf.read_position(),
-        ))
-    return SLOrders(orders)
-
-
-def parse_tickets_team1(buf: Buffer) -> Tickets:
-    return Tickets(1, buf.read_int16())
-
-
-def parse_tickets_team2(buf: Buffer) -> Tickets:
-    return Tickets(2, buf.read_int16())
-
-
-# Objective parsers
+# 0x41 FlagList
 
 def parse_flag_list(buf: Buffer) -> FlagList:
     flags = []
@@ -289,9 +341,44 @@ def parse_flag_list(buf: Buffer) -> FlagList:
     return FlagList(flags)
 
 
-def parse_flag_update(buf: Buffer) -> FlagUpdate:
-    return FlagUpdate(buf.read_int16(), buf.read_uint8())
+# 0x50 Kill
 
+def parse_kill(buf: Buffer) -> Kill:
+    return Kill(buf.read_uint8(), buf.read_uint8(), buf.read_string())
+
+
+# 0x51 Chat
+
+def parse_chat(buf: Buffer) -> Chat:
+    return Chat(buf.read_uint8(), buf.read_uint8(), buf.read_string())
+
+
+# 0x52/0x53 Tickets
+
+def parse_tickets_team1(buf: Buffer) -> Tickets:
+    return Tickets(1, buf.read_int16())
+
+
+def parse_tickets_team2(buf: Buffer) -> Tickets:
+    return Tickets(2, buf.read_int16())
+
+
+# 0x60 RallyAdd
+
+def parse_rally_add(buf: Buffer) -> RalliesAdd:
+    rallies = []
+    while buf.remaining() > 0:
+        rallies.append(RallyAdd(TeamSquad.from_packed(buf.read_uint8()), buf.read_position()))
+    return RalliesAdd(rallies)
+
+
+# 0x61 RallyRemove
+
+def parse_rally_remove(buf: Buffer) -> RallyRemove:
+    return RallyRemove(TeamSquad.from_packed(buf.read_uint8()))
+
+
+# 0x70 CacheAdd
 
 def parse_cache_add(buf: Buffer) -> CachesAdd:
     caches = []
@@ -303,9 +390,13 @@ def parse_cache_add(buf: Buffer) -> CachesAdd:
     return CachesAdd(caches)
 
 
+# 0x71 CacheRemove
+
 def parse_cache_remove(buf: Buffer) -> CacheRemove:
     return CacheRemove(buf.read_uint8())
 
+
+# 0x72 CacheReveal
 
 def parse_cache_reveal(buf: Buffer) -> CachesReveal:
     caches = []
@@ -314,25 +405,29 @@ def parse_cache_reveal(buf: Buffer) -> CachesReveal:
     return CachesReveal(caches)
 
 
+# 0x73 IntelChange
+
 def parse_intel_change(buf: Buffer) -> IntelChange:
     return IntelChange(buf.read_int8())
 
 
-def parse_dod_list(buf: Buffer) -> DodList:
-    dods = []
-    while buf.remaining() > 0:
-        team = buf.read_uint8()
-        inverted = buf.read_uint8()
-        dod_type = buf.read_uint8()
-        num_points = buf.read_uint8()
-        points = []
-        for _ in range(num_points):
-            points.append(DodPoint(buf.read_float(), buf.read_float()))
-        dods.append(Dod(team, inverted, dod_type, num_points, points))
-    return DodList(dods)
+# 0x90 ProjUpdate
+
+def parse_proj_update(buf: Buffer) -> ProjsUpdate:
+    projs = []
+    try:
+        while buf.remaining() > 0:
+            projs.append(ProjUpdate(
+                id=buf.read_uint16(),
+                rotation=buf.read_int16(),
+                position=buf.read_position(),
+            ))
+    except (struct.error, IndexError):
+        pass
+    return ProjsUpdate(projs)
 
 
-# Projectile parsers
+# 0x91 ProjAdd
 
 def parse_proj_add(buf: Buffer) -> ProjsAdd:
     projs = []
@@ -351,19 +446,7 @@ def parse_proj_add(buf: Buffer) -> ProjsAdd:
     return ProjsAdd(projs)
 
 
-def parse_proj_update(buf: Buffer) -> ProjsUpdate:
-    projs = []
-    try:
-        while buf.remaining() > 0:
-            projs.append(ProjUpdate(
-                id=buf.read_uint16(),
-                rotation=buf.read_int16(),
-                position=buf.read_position(),
-            ))
-    except (struct.error, IndexError):
-        pass
-    return ProjsUpdate(projs)
-
+# 0x92 ProjRemove
 
 def parse_proj_remove(buf: Buffer) -> ProjsRemove:
     projs = []
@@ -372,38 +455,50 @@ def parse_proj_remove(buf: Buffer) -> ProjsRemove:
     return ProjsRemove(projs)
 
 
-# Meta parsers
+# 0xA0 Revive
 
-def parse_server_details(buf: Buffer) -> ServerDetails:
-    return ServerDetails(
-        version=buf.read_int32(),
-        demo_time_per_tick=buf.read_float(),
-        ip_port=buf.read_string(),
-        server_name=buf.read_string(),
-        max_players=buf.read_uint8(),
-        round_length=buf.read_uint16(),
-        briefing_time=buf.read_uint16(),
-        map=MapInfo(
-            name=buf.read_string(),
-            gamemode=buf.read_string(),
-            layer=buf.read_uint8(),
-        ),
-        opfor_team=buf.read_string(),
-        blufor_team=buf.read_string(),
-        start_time=buf.read_int32(),
-        tickets1=buf.read_uint16(),
-        tickets2=buf.read_uint16(),
-        # Added Oct 2018; absent in older demos. RT defaults to 2 — may be actual writer default.
-        map_size=buf.read_float() if buf.remaining() >= 4 else None,
-    )
+def parse_revive(buf: Buffer) -> Revive:
+    return Revive(buf.read_uint8(), buf.read_uint8())
 
 
-def parse_ticks(buf: Buffer) -> Ticks:
-    return Ticks(buf.read_uint8())
+# 0xA1 KitAllocated
 
+def parse_kit_allocated(buf: Buffer) -> KitAllocated:
+    return KitAllocated(buf.read_uint8(), buf.read_string())
+
+
+# 0xA2 SquadName
+
+def parse_squad_names(buf: Buffer) -> SquadNames:
+    names = []
+    while buf.remaining() > 0:
+        names.append(SquadName(TeamSquad.from_packed(buf.read_uint8()), buf.read_string()))
+    return SquadNames(names)
+
+
+# 0xA3 SLOrders
+
+def parse_sl_orders(buf: Buffer) -> SLOrders:
+    orders = []
+    while buf.remaining() > 0:
+        orders.append(SLOrder(
+            team_squad=TeamSquad.from_packed(buf.read_uint8()),
+            order_type=buf.read_uint8(),
+            position=buf.read_position(),
+        ))
+    return SLOrders(orders)
+
+
+# 0xF0 RoundEnd
 
 def parse_roundend(_buf: Buffer) -> RoundEnd:
     return RoundEnd()
+
+
+# 0xF1 Ticks
+
+def parse_ticks(buf: Buffer) -> Ticks:
+    return Ticks(buf.read_uint8())
 
 
 # Message dispatch table

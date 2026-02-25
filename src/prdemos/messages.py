@@ -1,4 +1,7 @@
-"""PRdemo message types."""
+"""PRdemo message types.
+
+Ordered by protocol opcode (0x00..0xF1), matching realitytracker convention.
+"""
 
 from dataclasses import dataclass
 from typing import NamedTuple
@@ -19,47 +22,56 @@ class TeamSquad(NamedTuple):
         return cls(team=2 if v >= 128 else 1, squad=v & 0x7F)
 
 
-# Combat
+# 0x00 ServerDetails
 
 @dataclass(slots=True)
-class Kill:
-    attacker: int
-    victim: int
-    weapon: str
-
-
-@dataclass(slots=True)
-class Revive:
-    medic: int
-    patient: int
+class MapInfo:
+    name: str
+    gamemode: str
+    layer: int
 
 
 @dataclass(slots=True)
-class Chat:
-    channel: int
-    player_id: int
-    message: str
+class ServerDetails:
+    version: int
+    demo_time_per_tick: float  # NOT the game tick rate (which is 0.04s, fixed).
+    ip_port: str
+    server_name: str
+    max_players: int
+    round_length: int
+    briefing_time: int
+    map: MapInfo
+    blufor_team: str
+    opfor_team: str
+    start_time: int
+    tickets1: int
+    tickets2: int
+    map_size: float | None
 
 
-# Players
-
-@dataclass(slots=True)
-class PlayerAdd:
-    id: int
-    ign: str
-    hash: str
-    ip: str
-
-
-@dataclass(slots=True)
-class PlayersAdd:
-    players: list[PlayerAdd]
-
+# 0x01 DodList
 
 @dataclass(slots=True)
-class PlayerRemove:
-    id: int
+class DodPoint:
+    x: float
+    z: float
 
+
+@dataclass(slots=True)
+class Dod:
+    team: int
+    inverted: int
+    dod_type: int
+    num_points: int
+    points: list[DodPoint]
+
+
+@dataclass(slots=True)
+class DodList:
+    dods: list[Dod]
+
+
+# 0x10 PlayerUpdate
 
 @dataclass(slots=True)
 class PlayerVehicle:
@@ -93,25 +105,29 @@ class PlayersUpdate:
     players: list[PlayerUpdate]
 
 
-@dataclass(slots=True)
-class KitAllocated:
-    player_id: int
-    kit_name: str
-
-
-# Vehicles
+# 0x11 PlayerAdd
 
 @dataclass(slots=True)
-class VehicleAdd:
+class PlayerAdd:
     id: int
-    name: str
-    max_health: int
+    ign: str
+    hash: str
+    ip: str
 
 
 @dataclass(slots=True)
-class VehiclesAdd:
-    vehicles: list[VehicleAdd]
+class PlayersAdd:
+    players: list[PlayerAdd]
 
+
+# 0x12 PlayerRemove
+
+@dataclass(slots=True)
+class PlayerRemove:
+    id: int
+
+
+# 0x20 VehicleUpdate
 
 @dataclass(slots=True)
 class VehicleUpdate:
@@ -127,6 +143,22 @@ class VehiclesUpdate:
     vehicles: list[VehicleUpdate]
 
 
+# 0x21 VehicleAdd
+
+@dataclass(slots=True)
+class VehicleAdd:
+    id: int
+    name: str
+    max_health: int
+
+
+@dataclass(slots=True)
+class VehiclesAdd:
+    vehicles: list[VehicleAdd]
+
+
+# 0x22 VehicleDestroyed
+
 @dataclass(slots=True)
 class VehicleDestroyed:
     id: int
@@ -134,7 +166,7 @@ class VehicleDestroyed:
     killer: int
 
 
-# Teams
+# 0x30 FobAdd
 
 @dataclass(slots=True)
 class FobAdd:
@@ -148,6 +180,8 @@ class FobsAdd:
     fobs: list[FobAdd]
 
 
+# 0x31 FobRemove
+
 @dataclass(slots=True)
 class FobRemove:
     id: int
@@ -158,52 +192,15 @@ class FobsRemove:
     fobs: list[FobRemove]
 
 
-@dataclass(slots=True)
-class RallyAdd:
-    team_squad: TeamSquad
-    position: Position
-
+# 0x40 FlagUpdate
 
 @dataclass(slots=True)
-class RalliesAdd:
-    rallies: list[RallyAdd]
+class FlagUpdate:
+    id: int
+    new_owner: int
 
 
-@dataclass(slots=True)
-class RallyRemove:
-    team_squad: TeamSquad
-
-
-@dataclass(slots=True)
-class SquadName:
-    team_squad: TeamSquad
-    name: str
-
-
-@dataclass(slots=True)
-class SquadNames:
-    names: list[SquadName]
-
-
-@dataclass(slots=True)
-class SLOrder:
-    team_squad: TeamSquad
-    order_type: int
-    position: Position
-
-
-@dataclass(slots=True)
-class SLOrders:
-    orders: list[SLOrder]
-
-
-@dataclass(slots=True)
-class Tickets:
-    team: int
-    tickets: int
-
-
-# Objectives
+# 0x41 FlagList
 
 @dataclass(slots=True)
 class Flag:
@@ -218,11 +215,53 @@ class FlagList:
     flags: list[Flag]
 
 
-@dataclass(slots=True)
-class FlagUpdate:
-    id: int
-    new_owner: int
+# 0x50 Kill
 
+@dataclass(slots=True)
+class Kill:
+    attacker: int
+    victim: int
+    weapon: str
+
+
+# 0x51 Chat
+
+@dataclass(slots=True)
+class Chat:
+    channel: int
+    player_id: int
+    message: str
+
+
+# 0x52/0x53 Tickets
+
+@dataclass(slots=True)
+class Tickets:
+    team: int
+    tickets: int
+
+
+# 0x60 RallyAdd
+
+@dataclass(slots=True)
+class RallyAdd:
+    team_squad: TeamSquad
+    position: Position
+
+
+@dataclass(slots=True)
+class RalliesAdd:
+    rallies: list[RallyAdd]
+
+
+# 0x61 RallyRemove
+
+@dataclass(slots=True)
+class RallyRemove:
+    team_squad: TeamSquad
+
+
+# 0x70 CacheAdd
 
 @dataclass(slots=True)
 class CacheAdd:
@@ -235,10 +274,14 @@ class CachesAdd:
     caches: list[CacheAdd]
 
 
+# 0x71 CacheRemove
+
 @dataclass(slots=True)
 class CacheRemove:
     id: int
 
+
+# 0x72 CacheReveal
 
 @dataclass(slots=True)
 class CacheReveal:
@@ -250,32 +293,28 @@ class CachesReveal:
     caches: list[CacheReveal]
 
 
+# 0x73 IntelChange
+
 @dataclass(slots=True)
 class IntelChange:
     intel_count: int
 
 
-@dataclass(slots=True)
-class DodPoint:
-    x: float
-    z: float
-
+# 0x90 ProjUpdate
 
 @dataclass(slots=True)
-class Dod:
-    team: int
-    inverted: int
-    dod_type: int
-    num_points: int
-    points: list[DodPoint]
+class ProjUpdate:
+    id: int
+    rotation: int
+    position: Position
 
 
 @dataclass(slots=True)
-class DodList:
-    dods: list[Dod]
+class ProjsUpdate:
+    projs: list[ProjUpdate]
 
 
-# Projectiles
+# 0x91 ProjAdd
 
 @dataclass(slots=True)
 class ProjAdd:
@@ -292,17 +331,7 @@ class ProjsAdd:
     projs: list[ProjAdd]
 
 
-@dataclass(slots=True)
-class ProjUpdate:
-    id: int
-    rotation: int
-    position: Position
-
-
-@dataclass(slots=True)
-class ProjsUpdate:
-    projs: list[ProjUpdate]
-
+# 0x92 ProjRemove
 
 @dataclass(slots=True)
 class ProjRemove:
@@ -314,41 +343,61 @@ class ProjsRemove:
     projs: list[ProjRemove]
 
 
-# Meta
+# 0xA0 Revive
 
 @dataclass(slots=True)
-class MapInfo:
+class Revive:
+    medic: int
+    patient: int
+
+
+# 0xA1 KitAllocated
+
+@dataclass(slots=True)
+class KitAllocated:
+    player_id: int
+    kit_name: str
+
+
+# 0xA2 SquadName
+
+@dataclass(slots=True)
+class SquadName:
+    team_squad: TeamSquad
     name: str
-    gamemode: str
-    layer: int
 
 
 @dataclass(slots=True)
-class ServerDetails:
-    version: int
-    demo_time_per_tick: float  # NOT the game tick rate (which is 0.04s, fixed).
-    ip_port: str
-    server_name: str
-    max_players: int
-    round_length: int
-    briefing_time: int
-    map: MapInfo
-    blufor_team: str
-    opfor_team: str
-    start_time: int
-    tickets1: int
-    tickets2: int
-    map_size: float | None
+class SquadNames:
+    names: list[SquadName]
+
+
+# 0xA3 SLOrders
+
+@dataclass(slots=True)
+class SLOrder:
+    team_squad: TeamSquad
+    order_type: int
+    position: Position
 
 
 @dataclass(slots=True)
-class Ticks:
-    ticks: int
+class SLOrders:
+    orders: list[SLOrder]
 
+
+# 0xF0 RoundEnd
 
 @dataclass(slots=True)
 class RoundEnd:
     pass
+
+
+# 0xF1 Ticks
+
+@dataclass(slots=True)
+class Ticks:
+    ticks: int
 
 
 # Unknown message (forward compatibility)
