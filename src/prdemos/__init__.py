@@ -2,7 +2,6 @@
 
 from prdemos import messages
 from prdemos.reader import read
-from prdemos.game_state import GameState, GameTick, Player, GameInfo
 from prdemos.parser import parse
 from prdemos.vehicles import get_ticket_cost
 
@@ -11,11 +10,6 @@ __all__ = [
     # Entry points
     "parse",
     "read",
-    "GameState",
-    # Game state types
-    "GameTick",
-    "GameInfo",
-    "Player",
     # Message types module
     "messages",
     # Common types (convenience)
