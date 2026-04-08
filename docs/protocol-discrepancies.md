@@ -97,6 +97,17 @@ The Tickets messages are TICKETS_TEAM1 (0x52) and TICKETS_TEAM2 (0x53).
 and opfor comes before blufor on the wire. So: opfor = team 1, blufor = team 2,
 wire order is opfor first for both team names and tickets.
 
+**Supported by CasualStats** (https://cas-ual-ty.github.io/PR-Stats/): Map pages list
+factions as `faction1 / faction2` alongside "Team 1 Wins" / "Team 2 Wins" columns.
+E.g. Vung Ro shows `vnnva / vnusmc` — Team 1 = NVA (opfor), Team 2 = USMC (blufor).
+Consistent with opfor = team 1, blufor = team 2.
+
+**Realitytracker viewer colors**: Team 1 (opfor) = **Red** (`#FF0000`), Team 2 (blufor) =
+**Blue** (`#0040FF`). Defined in `canvas.js` as `Style_RedTeam` / `Style_BlueTeam`, indexed
+by `team - 1`. Note: `main.js` squad color arrays have backwards variable names again —
+`opSquadColors` starts with blue, `bluSquadColors` starts with red — but the rendering
+pipeline resolves correctly via the team index.
+
 **Writer variable naming is backwards** (confirmed from realitytracker.py source):
 ```python
 BLUFOR = 1   # misleading — this is actually opfor in PR
