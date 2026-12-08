@@ -11,15 +11,18 @@ This script:
 4. Re-compresses the slice and saves it
 """
 
+import argparse
 import zlib
-import sys
 from pathlib import Path
 
-SRC = "../pr-data/analyses/2026-01-24-saaremaa-winter/data/tracker_2026_01_24_18_32_56_saaremaa_winter_gpm_cq_64.PRdemo"
 DST = Path(__file__).parent.parent / "tests" / "fixtures" / "small.PRdemo"
 N_MESSAGES = 50
 
-data = zlib.decompress(open(SRC, "rb").read())
+parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+parser.add_argument("src", type=Path, help="path to the full .PRdemo file")
+args = parser.parse_args()
+
+data = zlib.decompress(args.src.read_bytes())
 
 pos = 0
 msg_count = 0

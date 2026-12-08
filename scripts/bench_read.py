@@ -1,19 +1,16 @@
-# /// script
-# requires-python = ">=3.14"
-# dependencies = ["prdemos"]
-#
-# [tool.uv.sources]
-# prdemos = { path = "../prdemos", editable = true }
-# ///
 """Benchmark prdemos.read() on a real demo file."""
 
+import argparse
 import time
-import sys
 from pathlib import Path
+
 import prdemos
 
-DEMO = Path("../pr-data/analyses/006-saaremaa-winter/data/tracker_2026_01_24_18_32_56_saaremaa_winter_gpm_cq_64.PRdemo")
 RUNS = 5
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("demo", type=Path, help="path to a .PRdemo file")
+args = parser.parse_args()
 
 times = []
 msg_count = 0
@@ -21,7 +18,7 @@ msg_count = 0
 for i in range(RUNS):
     start = time.perf_counter()
     count = 0
-    for msg in prdemos.read(DEMO):
+    for msg in prdemos.read(args.demo):
         count += 1
     elapsed = time.perf_counter() - start
     times.append(elapsed)
