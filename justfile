@@ -4,10 +4,11 @@ test *args:
 test-v *args:
     uv run pytest -v {{args}}
 
-lint:
+check:
+    uv run ty check
     uv run ruff check
     uv run ruff format --check
 
-lint-fix:
+check-fix:
     -uv run ruff check --fix
     uv run ruff format

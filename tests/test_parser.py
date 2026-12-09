@@ -212,13 +212,14 @@ class TestPlayerUpdate:
         raw = b"\x05\x00\x07\xc8\x0a\x00driver\x00\xc8"  # flags=team|vehicle
         player = parse_player_update(Buffer(raw)).players[0]
         assert player.team == 200
-        assert player.vehicle.seat_number == 200
+        assert player.vehicle == prdemos.PlayerVehicle(
+            id=10, seat_name="driver", seat_number=200
+        )
 
     def test_parse_player_update_vehicle_negative_id(self):
         raw = b"\x04\x00\x07\xff\xff"
         result = parse_player_update(Buffer(raw))
-        assert result.players[0].vehicle.id == -1
-        assert result.players[0].vehicle.seat_name is None
+        assert result.players[0].vehicle == prdemos.PlayerVehicle(id=-1)
 
 
 class TestPlayerAdd:
