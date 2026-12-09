@@ -584,7 +584,7 @@ MSG_PARSERS = {
 }
 
 
-def parse_messages(data: bytes) -> Iterator[tuple[int, Buffer]]:
+def parse_messages(data: bytes) -> Iterator[tuple[int, bytes]]:
     """Yield (type_byte, payload) tuples from raw demo bytes."""
     buf = Buffer(data)
     while buf.remaining() >= 2:
