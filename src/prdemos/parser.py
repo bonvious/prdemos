@@ -1,96 +1,66 @@
 """PRdemo binary parser.
 
-Parser functions ordered by protocol opcode (0x00..0xF1), matching realitytracker convention.
+Parser functions ordered by protocol opcode (0x00..0xF1), matching realitytracker
+convention.
 """
 
 import struct
-from typing import Iterator
+from collections.abc import Iterator
 
 from prdemos.messages import (
-    Position,
-    TeamSquad,
-    # 0x00
-    MapInfo,
-    ServerDetails,
-    # 0x01
-    DodPoint,
+    CacheAdd,
+    CacheRemove,
+    CacheReveal,
+    CachesAdd,
+    CachesReveal,
+    Chat,
     Dod,
     DodList,
-    # 0x10
-    PlayerVehicle,
-    PlayerUpdate,
-    PlayersUpdate,
-    # 0x11
-    PlayerAdd,
-    PlayersAdd,
-    # 0x12
-    PlayerRemove,
-    # 0x20
-    VehicleUpdate,
-    VehiclesUpdate,
-    # 0x21
-    VehicleAdd,
-    VehiclesAdd,
-    # 0x22
-    VehicleDestroyed,
-    # 0x30
-    FobAdd,
-    FobsAdd,
-    # 0x31
-    FobRemove,
-    FobsRemove,
-    # 0x40
-    FlagUpdate,
-    # 0x41
+    DodPoint,
     Flag,
     FlagList,
-    # 0x50
-    Kill,
-    # 0x51
-    Chat,
-    # 0x52/0x53
-    Tickets,
-    # 0x60
-    RallyAdd,
-    RalliesAdd,
-    # 0x61
-    RallyRemove,
-    # 0x70
-    CacheAdd,
-    CachesAdd,
-    # 0x71
-    CacheRemove,
-    # 0x72
-    CacheReveal,
-    CachesReveal,
-    # 0x73
+    FlagUpdate,
+    FobAdd,
+    FobRemove,
+    FobsAdd,
+    FobsRemove,
     IntelChange,
-    # 0x90
-    ProjUpdate,
-    ProjsUpdate,
-    # 0x91
-    ProjAdd,
-    ProjsAdd,
-    # 0x92
-    ProjRemove,
-    ProjsRemove,
-    # 0xA0
-    Revive,
-    # 0xA1
+    Kill,
     KitAllocated,
-    # 0xA2
-    SquadName,
-    SquadNames,
-    # 0xA3
+    MapInfo,
+    Message,
+    PlayerAdd,
+    PlayerRemove,
+    PlayersAdd,
+    PlayersUpdate,
+    PlayerUpdate,
+    PlayerVehicle,
+    Position,
+    ProjAdd,
+    ProjRemove,
+    ProjsAdd,
+    ProjsRemove,
+    ProjsUpdate,
+    ProjUpdate,
+    RalliesAdd,
+    RallyAdd,
+    RallyRemove,
+    Revive,
+    RoundEnd,
+    ServerDetails,
     SLOrder,
     SLOrders,
-    # 0xF0
-    RoundEnd,
-    # 0xF1
+    SquadName,
+    SquadNames,
+    TeamSquad,
+    Tickets,
     Ticks,
-    # Other
     UnknownMessage,
-    Message,
+    VehicleAdd,
+    VehicleDestroyed,
+    VehiclesAdd,
+    VehiclesUpdate,
+    VehicleUpdate,
 )
 
 
@@ -99,7 +69,7 @@ class Buffer:
 
     __slots__ = ("_data", "_pos")
 
-    def __init__(self, data: bytes):
+    def __init__(self, data: bytes) -> None:
         self._data = data
         self._pos = 0
 
@@ -131,6 +101,11 @@ class Buffer:
 
     def read_int32(self) -> int:
         (val,) = struct.unpack_from("<i", self._data, self._pos)
+        self._pos += 4
+        return val
+
+    def read_uint32(self) -> int:
+        (val,) = struct.unpack_from("<I", self._data, self._pos)
         self._pos += 4
         return val
 
@@ -179,10 +154,10 @@ def parse_server_details(buf: Buffer) -> ServerDetails:
         ),
         opfor_team=buf.read_string(),
         blufor_team=buf.read_string(),
-        start_time=buf.read_int32(),
+        start_time=buf.read_uint32(),
         tickets1=buf.read_uint16(),
         tickets2=buf.read_uint16(),
-        # Added Oct 2018; absent in older demos. RT defaults to 2 — may be actual writer default.
+        # Always written by the current writer; guarded in case older demos lack it.
         map_size=buf.read_float() if buf.remaining() >= 4 else None,
     )
 
@@ -197,9 +172,9 @@ def parse_dod_list(buf: Buffer) -> DodList:
         inverted = buf.read_uint8()
         dod_type = buf.read_uint8()
         num_points = buf.read_uint8()
-        points = []
-        for _ in range(num_points):
-            points.append(DodPoint(buf.read_float(), buf.read_float()))
+        points = [
+            DodPoint(buf.read_float(), buf.read_float()) for _ in range(num_points)
+        ]
         dods.append(Dod(team, inverted, dod_type, num_points, points))
     return DodList(dods)
 
@@ -207,14 +182,14 @@ def parse_dod_list(buf: Buffer) -> DodList:
 # 0x10 PlayerUpdate
 
 
-def parse_player_update(buf: Buffer) -> PlayersUpdate:
+def parse_player_update(buf: Buffer) -> PlayersUpdate:  # noqa: C901, PLR0912 - one branch per flag bit, as in the spec
     players = []
     try:
         while buf.remaining() > 0:
             flags = buf.read_uint16()
             player = PlayerUpdate(id=buf.read_uint8())
             if flags & 0x0001:
-                player.team = buf.read_int8()
+                player.team = buf.read_uint8()
             if flags & 0x0002:
                 sqd = buf.read_uint8()
                 player.squad = sqd & 0x7F
@@ -225,7 +200,7 @@ def parse_player_update(buf: Buffer) -> PlayersUpdate:
                     player.vehicle = PlayerVehicle(
                         id=vehicle_id,
                         seat_name=buf.read_string(),
-                        seat_number=buf.read_int8(),
+                        seat_number=buf.read_uint8(),
                     )
                 else:
                     player.vehicle = PlayerVehicle(id=vehicle_id)
@@ -237,7 +212,7 @@ def parse_player_update(buf: Buffer) -> PlayersUpdate:
                 player.teamwork_score = buf.read_int16()
             if flags & 0x0040:
                 player.kills = buf.read_int16()
-            # 0x0080 is unused (TEAMKILLS placeholder in realitytracker, not in protocol)
+            # 0x0080 and 0x0400 carry no data (set in full-state records, flags 0xFFFF)
             if flags & 0x0100:
                 player.deaths = buf.read_int16()
             if flags & 0x0200:
@@ -253,7 +228,7 @@ def parse_player_update(buf: Buffer) -> PlayersUpdate:
             if flags & 0x8000:
                 player.kit_name = buf.read_string()
             players.append(player)
-    except (struct.error, IndexError, ValueError):
+    except struct.error, IndexError, ValueError:
         pass
     return PlayersUpdate(players)
 
@@ -292,7 +267,7 @@ def parse_vehicle_update(buf: Buffer) -> VehiclesUpdate:
             flags = buf.read_uint8()
             vehicle = VehicleUpdate(id=buf.read_int16())
             if flags & 0x01:
-                vehicle.team = buf.read_int8()
+                vehicle.team = buf.read_uint8()
             if flags & 0x02:
                 vehicle.position = buf.read_position()
             if flags & 0x04:
@@ -300,7 +275,7 @@ def parse_vehicle_update(buf: Buffer) -> VehiclesUpdate:
             if flags & 0x08:
                 vehicle.health = buf.read_int16()
             vehicles.append(vehicle)
-    except (struct.error, IndexError):
+    except struct.error, IndexError:
         pass
     return VehiclesUpdate(vehicles)
 
@@ -341,7 +316,7 @@ def parse_fob_add(buf: Buffer) -> FobsAdd:
         fobs.append(
             FobAdd(
                 id=buf.read_int32(),
-                team=buf.read_int8(),
+                team=buf.read_uint8(),
                 position=buf.read_position(),
             )
         )
@@ -479,7 +454,7 @@ def parse_proj_update(buf: Buffer) -> ProjsUpdate:
                     position=buf.read_position(),
                 )
             )
-    except (struct.error, IndexError):
+    except struct.error, IndexError:
         pass
     return ProjsUpdate(projs)
 
@@ -501,7 +476,7 @@ def parse_proj_add(buf: Buffer) -> ProjsAdd:
                     position=buf.read_position(),
                 )
             )
-    except (struct.error, IndexError, ValueError):
+    except struct.error, IndexError, ValueError:
         pass
     return ProjsAdd(projs)
 
@@ -551,7 +526,7 @@ def parse_sl_orders(buf: Buffer) -> SLOrders:
         orders.append(
             SLOrder(
                 team_squad=TeamSquad.from_packed(buf.read_uint8()),
-                order_type=buf.read_uint8(),
+                order_type=buf.read_int8(),
                 position=buf.read_position(),
             )
         )
@@ -610,7 +585,7 @@ MSG_PARSERS = {
 
 
 def parse_messages(data: bytes) -> Iterator[tuple[int, Buffer]]:
-    """Yield (type_byte, payload_buffer) tuples from raw demo bytes."""
+    """Yield (type_byte, payload) tuples from raw demo bytes."""
     buf = Buffer(data)
     while buf.remaining() >= 2:
         msg_len = buf.read_uint16()
@@ -618,13 +593,13 @@ def parse_messages(data: bytes) -> Iterator[tuple[int, Buffer]]:
             break
         msg_bytes = buf.read(msg_len)
         type_byte = msg_bytes[0]
-        yield type_byte, Buffer(msg_bytes[1:])
+        yield type_byte, msg_bytes[1:]
 
 
 def parse(data: bytes) -> Iterator[Message]:
     """Parse decompressed demo bytes and yield typed message objects."""
-    for type_byte, payload_buf in parse_messages(data):
+    for type_byte, payload in parse_messages(data):
         if type_byte in MSG_PARSERS:
-            yield MSG_PARSERS[type_byte](payload_buf)
+            yield MSG_PARSERS[type_byte](Buffer(payload))
         else:
-            yield UnknownMessage(type_byte, payload_buf._data)
+            yield UnknownMessage(type_byte, payload)

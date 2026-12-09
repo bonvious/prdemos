@@ -1,4 +1,5 @@
 from pathlib import Path
+
 import prdemos
 
 FIXTURE = Path(__file__).parent / "fixtures" / "small.PRdemo"

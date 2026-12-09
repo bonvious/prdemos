@@ -5,88 +5,83 @@ import zlib
 from pathlib import Path
 
 from prdemos.messages import (
-    Position,
-    # Combat
-    Kill,
-    Revive,
+    CacheAdd,
+    CacheRemove,
+    CacheReveal,
+    CachesAdd,
+    CachesReveal,
     Chat,
-    # Players
-    PlayerAdd,
-    PlayersAdd,
-    PlayerRemove,
-    PlayerUpdate,
-    PlayersUpdate,
-    PlayerVehicle,
-    KitAllocated,
-    # Vehicles
-    VehicleAdd,
-    VehiclesAdd,
-    VehicleUpdate,
-    VehiclesUpdate,
-    VehicleDestroyed,
-    # Teams
-    FobAdd,
-    FobsAdd,
-    FobRemove,
-    FobsRemove,
-    RallyAdd,
-    RalliesAdd,
-    RallyRemove,
-    SquadName,
-    SquadNames,
-    SLOrder,
-    SLOrders,
-    Tickets,
-    TeamSquad,
+    DodPoint,
     # Objectives
     Flag,
     FlagList,
     FlagUpdate,
-    CacheAdd,
-    CachesAdd,
-    CacheRemove,
-    CacheReveal,
-    CachesReveal,
+    # Teams
+    FobAdd,
+    FobRemove,
+    FobsAdd,
+    FobsRemove,
     IntelChange,
-    DodPoint,
-    DodList,
+    # Combat
+    Kill,
+    KitAllocated,
+    MapInfo,
+    # Players
+    PlayerAdd,
+    PlayerRemove,
+    PlayersAdd,
+    PlayerVehicle,
+    Position,
+    RalliesAdd,
+    RallyAdd,
+    RallyRemove,
+    Revive,
+    RoundEnd,
     # Meta
     ServerDetails,
-    MapInfo,
+    SLOrder,
+    SLOrders,
+    SquadName,
+    SquadNames,
+    TeamSquad,
+    Tickets,
     Ticks,
-    RoundEnd,
+    # Vehicles
+    VehicleAdd,
+    VehicleDestroyed,
+    VehiclesAdd,
 )
 from prdemos.parser import (
     Buffer,
-    parse_messages,
     parse,
-    parse_kill,
-    parse_revive,
-    parse_chat,
-    parse_player_add,
-    parse_player_remove,
-    parse_player_update,
-    parse_kit_allocated,
-    parse_vehicle_add,
-    parse_vehicle_update,
-    parse_vehicle_destroyed,
-    parse_fob_add,
-    parse_fob_remove,
-    parse_rally_add,
-    parse_rally_remove,
-    parse_squad_names,
-    parse_sl_orders,
-    parse_tickets_team1,
-    parse_flag_list,
-    parse_flag_update,
     parse_cache_add,
     parse_cache_remove,
     parse_cache_reveal,
-    parse_intel_change,
+    parse_chat,
     parse_dod_list,
-    parse_server_details,
-    parse_ticks,
+    parse_flag_list,
+    parse_flag_update,
+    parse_fob_add,
+    parse_fob_remove,
+    parse_intel_change,
+    parse_kill,
+    parse_kit_allocated,
+    parse_messages,
+    parse_player_add,
+    parse_player_remove,
+    parse_player_update,
+    parse_rally_add,
+    parse_rally_remove,
+    parse_revive,
     parse_roundend,
+    parse_server_details,
+    parse_sl_orders,
+    parse_squad_names,
+    parse_tickets_team1,
+    parse_ticks,
+    parse_vehicle_add,
+    parse_vehicle_destroyed,
+    parse_vehicle_update,
 )
 
 
@@ -112,6 +107,10 @@ class TestBuffer:
     def test_read_int32(self):
         buf = Buffer(b"\x01\x00\x00\x00")
         assert buf.read_int32() == 1
+
+    def test_read_uint32(self):
+        buf = Buffer(b"\x00\x00\x00\x80")
+        assert buf.read_uint32() == 2**31
 
     def test_read_float(self):
         buf = Buffer(b"\x00\x00\x80\x3f")
@@ -152,7 +151,7 @@ class TestMessageFraming:
         msgs = list(parse_messages(raw))
         assert len(msgs) == 1
         assert msgs[0][0] == 0xF1
-        assert isinstance(msgs[0][1], Buffer)
+        assert msgs[0][1] == b"\x03"
 
     def test_parse_messages_multiple(self):
         kill_payload = b"\x01\x02ak\x00"
@@ -209,7 +208,7 @@ class TestMetaParsers:
             b"\x40"  # map_layer=64
             b"USA\x00"
             b"MEC\x00"
-            b"\x00\x00\x00\x00"  # start_time=0
+            b"\x00\x00\x00\x80"  # start_time=2**31 (uint32)
             b"\xe8\x03"  # tickets1=1000
             b"\xd0\x07"  # tickets2=2000
         )
@@ -222,6 +221,7 @@ class TestMetaParsers:
         assert result.map == MapInfo(name="kashan_desert", gamemode="gpm_cq", layer=64)
         assert result.opfor_team == "USA"
         assert result.blufor_team == "MEC"
+        assert result.start_time == 2**31
         assert result.tickets1 == 1000
         assert result.tickets2 == 2000
 
@@ -262,6 +262,12 @@ class TestPlayerParsers:
             id=10, seat_name="driver", seat_number=0
         )
 
+    def test_parse_player_update_team_and_seat_unsigned(self):
+        raw = b"\x05\x00\x07\xc8\x0a\x00driver\x00\xc8"  # flags=team|vehicle
+        player = parse_player_update(Buffer(raw)).players[0]
+        assert player.team == 200
+        assert player.vehicle.seat_number == 200
+
     def test_parse_player_update_vehicle_negative_id(self):
         raw = b"\x04\x00\x07\xff\xff"
         result = parse_player_update(Buffer(raw))
@@ -289,6 +295,11 @@ class TestVehicleParsers:
         assert result.vehicles[0].id == 5
         assert result.vehicles[0].team == 2
 
+    def test_parse_vehicle_update_team_unsigned(self):
+        raw = b"\x01\x05\x00\xc8"  # flags=0x01, id=5, team=0xC8
+        result = parse_vehicle_update(Buffer(raw))
+        assert result.vehicles[0].team == 200
+
     def test_parse_vehicle_update_position(self):
         raw = b"\x06\x0a\x00\x64\x00\xc8\x00\x2c\x01\x5a\x00"  # flags=0x06
         result = parse_vehicle_update(Buffer(raw))
@@ -308,6 +319,11 @@ class TestTeamParsers:
         assert result == FobsAdd(
             fobs=[FobAdd(id=1, team=2, position=Position(10, 20, 30))]
         )
+
+    def test_parse_fob_add_team_unsigned(self):
+        raw = b"\x01\x00\x00\x00\xc8\x0a\x00\x14\x00\x1e\x00"
+        result = parse_fob_add(Buffer(raw))
+        assert result.fobs[0].team == 200
 
     def test_parse_fob_remove(self):
         raw = b"\x01\x00\x00\x00\x02\x00\x00\x00"
@@ -348,6 +364,11 @@ class TestTeamParsers:
         assert result == SLOrders(
             orders=[SLOrder(TeamSquad(2, 3), 5, Position(10, 20, 30))]
         )
+
+    def test_parse_sl_orders_no_order(self):
+        raw = b"\x01\xff\x00\x00\x00\x00\x00\x00"  # order type -1 = no order
+        result = parse_sl_orders(Buffer(raw))
+        assert result.orders[0].order_type == -1
 
     def test_parse_tickets(self):
         buf = Buffer(b"\xe8\x03")
@@ -399,9 +420,9 @@ class TestObjectiveParsers:
 class TestParse:
     def test_parse_fixture(self):
         fixture = Path(__file__).parent / "fixtures" / "small.PRdemo"
-        with open(fixture, "rb") as f:
-            data = zlib.decompress(f.read())
+        data = zlib.decompress(fixture.read_bytes())
         msgs = list(parse(data))
         assert len(msgs) == 50
         assert isinstance(msgs[0], ServerDetails)
         assert msgs[0].map.name
+        assert msgs[0].map_size == 4.0

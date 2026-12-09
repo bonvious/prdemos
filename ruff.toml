@@ -1,0 +1,39 @@
+target-version = "py314"
+
+[lint]
+select = ["ALL"]
+pydocstyle.convention = "google"
+ignore = [
+    "COM812",  # conflicts with the formatter, which manages trailing commas itself
+    "CPY001",  # copyright notice lives in LICENSE, not in every file
+    "D107",    # __init__ docstrings - usually self-evident
+    "TC",      # moving type-only imports under TYPE_CHECKING buys nothing here
+    "TRY003",  # long messages in raise are fine, no exception class per message
+    "TRY300",  # early returns read flatter than return in else
+    "TRY301",  # inline raises keep the context visible
+]
+
+[lint.per-file-ignores]
+"src/prdemos/messages.py" = [
+    "D101",    # data shapes: field names, types and comments are the documentation
+    "PLR2004", # byte values come from the protocol spec
+]
+"src/prdemos/parser.py" = [
+    "D102",    # Buffer.read_uint8 etc. - the name says it all
+    "D103",    # parse_kill etc. - one per message type, the name says it all
+    "PLR2004", # byte values and sizes come from the protocol spec
+]
+"scripts/**/*.py" = [
+    "INP001",  # standalone scripts, not a package
+    "T201",    # scripts report by printing
+]
+"tests/**/*.py" = [
+    "S101",    # assert
+    "D",       # docstrings in tests
+    "ANN",     # type annotations in tests
+    "INP001",  # test files, not a package
+    "PLR2004", # expected counts and values are clearest inline
+    "EM101",   # extracting exception messages into variables adds nothing in tests
+    "SIM117",  # nested with statements are often clearer than one combined line
+    "PT012",   # pytest.raises sometimes needs setup lines inside it
+]

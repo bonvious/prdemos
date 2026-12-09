@@ -18,8 +18,11 @@ class TeamSquad(NamedTuple):
     squad: int  # squad number within team
 
     @classmethod
-    def from_packed(cls, v: int) -> "TeamSquad":
-        """Decode the demo's packed byte: 128 and up is team 2, the low 7 bits are the squad."""
+    def from_packed(cls, v: int) -> TeamSquad:
+        """Decode the demo's packed team and squad byte.
+
+        128 and up is team 2, the low 7 bits are the squad.
+        """
         return cls(team=2 if v >= 128 else 1, squad=v & 0x7F)
 
 
@@ -38,9 +41,7 @@ class ServerDetails:
     """First message in every demo."""
 
     version: int
-    demo_time_per_tick: (
-        float  # seconds per demo tick. NOT the game tick rate (which is 0.04s, fixed).
-    )
+    demo_time_per_tick: float  # seconds between Ticks (writer's update interval)
     ip_port: str
     server_name: str
     max_players: int
@@ -49,10 +50,10 @@ class ServerDetails:
     map: MapInfo
     blufor_team: str  # faction name
     opfor_team: str  # faction name
-    start_time: int  # unix timestamp
-    tickets1: int  # blufor starting tickets
-    tickets2: int  # opfor starting tickets
-    map_size: float | None  # None in demos recorded before Oct 2018
+    start_time: int  # unix timestamp, uint32
+    tickets1: int  # team 1 (opfor_team) tickets at round start
+    tickets2: int  # team 2 (blufor_team) tickets at round start
+    map_size: float | None  # None if the demo omits it
 
 
 # 0x01 DodList
@@ -67,8 +68,8 @@ class DodPoint:
 @dataclass(slots=True)
 class Dod:
     team: int
-    inverted: int
-    dod_type: int
+    inverted: int  # raw byte, written as `not inverted`: 1 = combat area, 0 = DOD
+    dod_type: int  # zone vehicle type 0-9, 4 = all
     num_points: int
     points: list[DodPoint]
 
@@ -83,14 +84,17 @@ class DodList:
 
 @dataclass(slots=True)
 class PlayerVehicle:
-    id: int  # vehicle id, -1 = exited vehicle
+    id: int  # negative = no vehicle (-1 exited, -1001 never entered)
     seat_name: str | None = None  # only if id >= 0
     seat_number: int | None = None  # only if id >= 0
 
 
 @dataclass(slots=True)
 class PlayerUpdate:
-    """Only `id` is always set. Other fields are None unless they changed in this update."""
+    """Only `id` is always set.
+
+    Other fields are None unless they changed in this update.
+    """
 
     id: int
     team: int | None = None  # 1 or 2
@@ -144,7 +148,10 @@ class PlayerRemove:
 
 @dataclass(slots=True)
 class VehicleUpdate:
-    """Only `id` is always set. Other fields are None unless they changed in this update."""
+    """Only `id` is always set.
+
+    Other fields are None unless they changed in this update.
+    """
 
     id: int
     team: int | None = None
@@ -416,7 +423,7 @@ class SquadNames:
 @dataclass(slots=True)
 class SLOrder:
     team_squad: TeamSquad
-    order_type: int
+    order_type: int  # -1 = no order
     position: Position
 
 
@@ -438,9 +445,12 @@ class RoundEnd:
 
 @dataclass(slots=True)
 class Ticks:
-    """Advances the clock. Every message after it and before the next Ticks belongs to the new tick."""
+    """Advances the clock.
 
-    ticks: int  # how many ticks to advance the clock by
+    Every message after it and before the next Ticks belongs to the new tick.
+    """
+
+    ticks: int  # game time since the previous Ticks, in 0.04 s units
 
 
 # Unknown message (forward compatibility)

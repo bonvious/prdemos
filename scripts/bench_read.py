@@ -18,7 +18,7 @@ msg_count = 0
 for i in range(RUNS):
     start = time.perf_counter()
     count = 0
-    for msg in prdemos.read(args.demo):
+    for _ in prdemos.read(args.demo):
         count += 1
     elapsed = time.perf_counter() - start
     times.append(elapsed)
