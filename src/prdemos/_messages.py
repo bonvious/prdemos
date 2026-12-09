@@ -1,10 +1,13 @@
 """PRdemo message types.
 
 Ordered by protocol opcode (0x00..0xF1), matching realitytracker convention.
+Message classes take the protocol's message names. A message whose body is a
+list of entries holds them as `<Message>Record` objects. Single-entry messages
+carry the entry's fields directly.
 """
 
 from dataclasses import dataclass
-from typing import NamedTuple
+from typing import ClassVar, NamedTuple
 
 
 class Position(NamedTuple):
@@ -16,14 +19,6 @@ class Position(NamedTuple):
 class TeamSquad(NamedTuple):
     team: int  # 1 or 2
     squad: int  # squad number within team
-
-    @classmethod
-    def from_packed(cls, v: int) -> TeamSquad:
-        """Decode the demo's packed team and squad byte.
-
-        128 and up is team 2, the low 7 bits are the squad.
-        """
-        return cls(team=2 if v >= 128 else 1, squad=v & 0x7F)
 
 
 # 0x00 ServerDetails
@@ -66,7 +61,7 @@ class DodPoint:
 
 
 @dataclass(slots=True)
-class Dod:
+class DodListRecord:
     team: int
     inverted: int  # raw byte, written as `not inverted`: 1 = combat area, 0 = DOD
     dod_type: int  # zone vehicle type 0-9, 4 = all
@@ -76,7 +71,7 @@ class Dod:
 
 @dataclass(slots=True)
 class DodList:
-    dods: list[Dod]
+    dods: list[DodListRecord]
 
 
 # 0x10 PlayerUpdate
@@ -90,7 +85,7 @@ class PlayerVehicle:
 
 
 @dataclass(slots=True)
-class PlayerUpdate:
+class PlayerUpdateRecord:
     """Only `id` is always set.
 
     Other fields are None unless they changed in this update.
@@ -115,15 +110,15 @@ class PlayerUpdate:
 
 
 @dataclass(slots=True)
-class PlayersUpdate:
-    players: list[PlayerUpdate]
+class PlayerUpdate:
+    players: list[PlayerUpdateRecord]
 
 
 # 0x11 PlayerAdd
 
 
 @dataclass(slots=True)
-class PlayerAdd:
+class PlayerAddRecord:
     id: int
     ign: str  # in-game name
     hash: str  # player hash
@@ -131,8 +126,8 @@ class PlayerAdd:
 
 
 @dataclass(slots=True)
-class PlayersAdd:
-    players: list[PlayerAdd]
+class PlayerAdd:
+    players: list[PlayerAddRecord]
 
 
 # 0x12 PlayerRemove
@@ -147,7 +142,7 @@ class PlayerRemove:
 
 
 @dataclass(slots=True)
-class VehicleUpdate:
+class VehicleUpdateRecord:
     """Only `id` is always set.
 
     Other fields are None unless they changed in this update.
@@ -161,8 +156,8 @@ class VehicleUpdate:
 
 
 @dataclass(slots=True)
-class VehiclesUpdate:
-    vehicles: list[VehicleUpdate]
+class VehicleUpdate:
+    vehicles: list[VehicleUpdateRecord]
 
 
 # 0x21 VehicleAdd
@@ -173,11 +168,6 @@ class VehicleAdd:
     id: int
     name: str  # vehicle template name
     max_health: int
-
-
-@dataclass(slots=True)
-class VehiclesAdd:
-    vehicles: list[VehicleAdd]
 
 
 # 0x22 VehicleDestroyed
@@ -200,22 +190,12 @@ class FobAdd:
     position: Position
 
 
-@dataclass(slots=True)
-class FobsAdd:
-    fobs: list[FobAdd]
-
-
 # 0x31 FobRemove
 
 
 @dataclass(slots=True)
 class FobRemove:
     id: int
-
-
-@dataclass(slots=True)
-class FobsRemove:
-    fobs: list[FobRemove]
 
 
 # 0x40 FlagUpdate
@@ -231,7 +211,7 @@ class FlagUpdate:
 
 
 @dataclass(slots=True)
-class Flag:
+class FlagListRecord:
     id: int
     owner: int  # team that owns the flag
     position: Position
@@ -240,7 +220,7 @@ class Flag:
 
 @dataclass(slots=True)
 class FlagList:
-    flags: list[Flag]
+    flags: list[FlagListRecord]
 
 
 # 0x50 Kill
@@ -265,13 +245,28 @@ class Chat:
     message: str
 
 
-# 0x52/0x53 Tickets
+# 0x52 TicketsTeam1, 0x53 TicketsTeam2
 
 
 @dataclass(slots=True)
 class Tickets:
-    team: int  # 1 or 2 (type byte 0x52 is team 1, 0x53 is team 2)
+    """Base of TicketsTeam1 and TicketsTeam2, for matching both at once.
+
+    Never yielded by the parser.
+    """
+
+    team: ClassVar[int]  # 1 or 2, set by the subclass, not stored on instances
     tickets: int  # current ticket count of that team
+
+
+@dataclass(slots=True)
+class TicketsTeam1(Tickets):
+    team: ClassVar[int] = 1
+
+
+@dataclass(slots=True)
+class TicketsTeam2(Tickets):
+    team: ClassVar[int] = 2
 
 
 # 0x60 RallyAdd
@@ -281,11 +276,6 @@ class Tickets:
 class RallyAdd:
     team_squad: TeamSquad
     position: Position
-
-
-@dataclass(slots=True)
-class RalliesAdd:
-    rallies: list[RallyAdd]
 
 
 # 0x61 RallyRemove
@@ -300,14 +290,14 @@ class RallyRemove:
 
 
 @dataclass(slots=True)
-class CacheAdd:
+class CacheAddRecord:
     id: int
     position: Position
 
 
 @dataclass(slots=True)
-class CachesAdd:
-    caches: list[CacheAdd]
+class CacheAdd:
+    caches: list[CacheAddRecord]
 
 
 # 0x71 CacheRemove
@@ -322,13 +312,13 @@ class CacheRemove:
 
 
 @dataclass(slots=True)
-class CacheReveal:
+class CacheRevealRecord:
     id: int
 
 
 @dataclass(slots=True)
-class CachesReveal:
-    caches: list[CacheReveal]
+class CacheReveal:
+    caches: list[CacheRevealRecord]
 
 
 # 0x73 IntelChange
@@ -339,26 +329,26 @@ class IntelChange:
     intel_count: int  # can be negative
 
 
-# 0x90 ProjUpdate
+# 0x90 ProjectileUpdate
 
 
 @dataclass(slots=True)
-class ProjUpdate:
+class ProjectileUpdateRecord:
     id: int
     rotation: int
     position: Position
 
 
 @dataclass(slots=True)
-class ProjsUpdate:
-    projs: list[ProjUpdate]
+class ProjectileUpdate:
+    projectiles: list[ProjectileUpdateRecord]
 
 
-# 0x91 ProjAdd
+# 0x91 ProjectileAdd
 
 
 @dataclass(slots=True)
-class ProjAdd:
+class ProjectileAdd:
     id: int
     player_id: int
     type: int
@@ -367,22 +357,12 @@ class ProjAdd:
     position: Position
 
 
-@dataclass(slots=True)
-class ProjsAdd:
-    projs: list[ProjAdd]
-
-
-# 0x92 ProjRemove
+# 0x92 ProjectileRemove
 
 
 @dataclass(slots=True)
-class ProjRemove:
+class ProjectileRemove:
     id: int
-
-
-@dataclass(slots=True)
-class ProjsRemove:
-    projs: list[ProjRemove]
 
 
 # 0xA0 Revive
@@ -412,16 +392,11 @@ class SquadName:
     name: str
 
 
-@dataclass(slots=True)
-class SquadNames:
-    names: list[SquadName]
-
-
 # 0xA3 SLOrders
 
 
 @dataclass(slots=True)
-class SLOrder:
+class SLOrdersRecord:
     team_squad: TeamSquad
     order_type: int  # -1 = no order
     position: Position
@@ -429,7 +404,7 @@ class SLOrder:
 
 @dataclass(slots=True)
 class SLOrders:
-    orders: list[SLOrder]
+    orders: list[SLOrdersRecord]
 
 
 # 0xF0 RoundEnd
@@ -466,31 +441,32 @@ class UnknownMessage:
 Message = (
     ServerDetails
     | DodList
-    | PlayersUpdate
-    | PlayersAdd
+    | PlayerUpdate
+    | PlayerAdd
     | PlayerRemove
-    | VehiclesUpdate
-    | VehiclesAdd
+    | VehicleUpdate
+    | VehicleAdd
     | VehicleDestroyed
-    | FobsAdd
-    | FobsRemove
+    | FobAdd
+    | FobRemove
     | FlagUpdate
     | FlagList
     | Kill
     | Chat
-    | Tickets
-    | RalliesAdd
+    | TicketsTeam1
+    | TicketsTeam2
+    | RallyAdd
     | RallyRemove
-    | CachesAdd
+    | CacheAdd
     | CacheRemove
-    | CachesReveal
+    | CacheReveal
     | IntelChange
-    | ProjsUpdate
-    | ProjsAdd
-    | ProjsRemove
+    | ProjectileUpdate
+    | ProjectileAdd
+    | ProjectileRemove
     | Revive
     | KitAllocated
-    | SquadNames
+    | SquadName
     | SLOrders
     | RoundEnd
     | Ticks

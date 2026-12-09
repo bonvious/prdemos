@@ -6,7 +6,7 @@
 prdemos.parse(data)
 ```
 
-Parses an already decompressed demo and yields its messages in order, one typed object per message. `prdemos.read()` is this plus reading the file and `zlib.decompress()`.
+Parses an already decompressed demo and yields its messages in order, one typed object per protocol message. `prdemos.read()` is this plus reading the file and `zlib.decompress()`.
 
 ```python
 import zlib
@@ -19,54 +19,28 @@ for msg in prdemos.parse(data):
 
 ## Wire format
 
-The format is defined by the official [PR Tracker protocol spec](https://docs.google.com/spreadsheets/d/1ArciEg1rkG_MHzSYWphje1s071a6kD2ojuD58nVmwAE/edit). A decompressed demo is a sequence of frames:
+The format is defined by the official [PR Tracker protocol spec](https://docs.google.com/spreadsheets/d/1ArciEg1rkG_MHzSYWphje1s071a6kD2ojuD58nVmwAE/edit). A decompressed demo is a sequence of protocol messages, each one length-prefixed unit of the file:
 
 | Size in bytes | Content |
 |---|---|
-| 2 | frame length `n`, unsigned 16-bit little-endian |
+| 2 | length `n` of the rest of the protocol message, unsigned 16-bit little-endian |
 | 1 | type byte, selects the message type |
 | `n - 1` | message body |
 
-Parsing stops without an error at a frame of length 0, or at a frame that runs past the end of the data. Data cut off mid-frame yields every complete message before the cut.
+Parsing stops without an error at a protocol message of length 0, or at one that runs past the end of the data. Data cut off partway through a protocol message yields every complete message before the cut.
 
 Inside a body, numbers are little-endian integers or 32-bit floats, strings are null-terminated and decoded as latin-1, and a position is three signed 16-bit integers `x, y, z`.
 
 ## Type bytes
 
-| Type byte | Message |
-|---|---|
-| `0x00` | `ServerDetails` |
-| `0x01` | `DodList` |
-| `0x10` | `PlayersUpdate` |
-| `0x11` | `PlayersAdd` |
-| `0x12` | `PlayerRemove` |
-| `0x20` | `VehiclesUpdate` |
-| `0x21` | `VehiclesAdd` |
-| `0x22` | `VehicleDestroyed` |
-| `0x30` | `FobsAdd` |
-| `0x31` | `FobsRemove` |
-| `0x40` | `FlagUpdate` |
-| `0x41` | `FlagList` |
-| `0x50` | `Kill` |
-| `0x51` | `Chat` |
-| `0x52` | `Tickets` for team 1 |
-| `0x53` | `Tickets` for team 2 |
-| `0x60` | `RalliesAdd` |
-| `0x61` | `RallyRemove` |
-| `0x70` | `CachesAdd` |
-| `0x71` | `CacheRemove` |
-| `0x72` | `CachesReveal` |
-| `0x73` | `IntelChange` |
-| `0x90` | `ProjsUpdate` |
-| `0x91` | `ProjsAdd` |
-| `0x92` | `ProjsRemove` |
-| `0xA0` | `Revive` |
-| `0xA1` | `KitAllocated` |
-| `0xA2` | `SquadNames` |
-| `0xA3` | `SLOrders` |
-| `0xF0` | `RoundEnd` |
-| `0xF1` | `Ticks` |
+The type byte of each message type, and its entry class, are in the message types table in `README.md`.
 
 Any other type byte yields `UnknownMessage(type_byte, payload)`, so demos with message types this version doesn't know still parse.
+
+## Single-entry messages
+
+`VehicleAdd`, `FobAdd`, `FobRemove`, `RallyAdd`, `SquadName`, `ProjectileAdd` and `ProjectileRemove` hold one entry each, with its fields directly on the message. The game server's demo writer puts exactly one entry in each of these protocol messages, although the spec allows several for the first three.
+
+Entries carry no count or separator, so if bytes remain in the body after one entry, the parser reads the next entry and yields it as a separate message of the same type. A protocol message with three entries yields three messages. This is a best-effort fallback with no guarantee: no known demo file contains such a protocol message, and the parser assumes the extra bytes are well-formed entries, which nothing confirms. Bytes that don't form a whole entry raise an error. Don't rely on it. It is the one case where a protocol message yields more than one message, so yielded message counts can exceed protocol message counts.
 
 Fields of each message type are in `src/prdemos/_messages.py`. Where the protocol spec disagrees with what the game server's demo writer actually writes (prdemos follows the writer) is in `protocol-discrepancies.md`.

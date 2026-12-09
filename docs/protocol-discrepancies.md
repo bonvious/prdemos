@@ -10,11 +10,11 @@ Tests mentioned below were run against `tests/fixtures/small.PRdemo` (recorded J
 
 ---
 
-## 1. File framing and compression
+## 1. File layout and compression
 
 - **Spec**: each message is a 2-byte length followed by that many bytes, the first being the type. Compression is not mentioned.
 - **Writer**: the length is `<H` and counts the type byte plus the body (1563-1564). The finished file is compressed as one zlib stream (1489-1506).
-- **prdemos**: `read()` decompresses with `zlib.decompress()`, then parses the frames.
+- **prdemos**: `read()` decompresses with `zlib.decompress()`, then parses the protocol messages.
 
 ## 2. Which writer paths reach a demo file
 
@@ -47,21 +47,21 @@ Output.writeToOneClientOrFile(client, Output.MESSAGETYPE_SQUADNAME + msg)
 |---|---|---|---|---|
 | PLAYER_ADD (0x11) | one or more | one or more (571-581, 627-629) | - | loop |
 | PLAYER_UPDATE (0x10) | one or more | one or more (595-599) | - | loop |
-| VEHICLE_ADD (0x21) | one or more | one (834-839) | many, also empty (891-897) | loop |
+| VEHICLE_ADD (0x21) | one or more | one (834-839) | many, also empty (891-897) | one |
 | VEHICLE_UPDATE (0x20) | zero or more | one or more, only written if non-empty (879-880) | many, also empty (898) | loop |
-| FOB_ADD (0x30) | one or more | one (983-988) | many (999-1005) | loop |
-| FOB_REMOVE (0x31) | one or more | one (991-996) | - | loop |
-| RALLY_ADD (0x60) | one | one (1029-1033) | never written, see section 2 | loop |
-| SQUAD_NAME (0xA2) | one | one (1169-1172) | never written, see section 2 | loop |
+| FOB_ADD (0x30) | one or more | one (983-988) | many (999-1005) | one |
+| FOB_REMOVE (0x31) | one or more | one (991-996) | - | one |
+| RALLY_ADD (0x60) | one | one (1029-1033) | never written, see section 2 | one |
+| SQUAD_NAME (0xA2) | one | one (1169-1172) | never written, see section 2 | one |
 | DODLIST (0x01) | 0 or more | one or more, only written if non-empty (329-336) | - | loop |
 | SLORDERS (0xA3) | 0 or more | one or more, only written if non-empty (1291-1302) | many | loop |
-| PROJ_ADD (0x91) | not in spec | one (1378) | - | loop |
-| PROJ_REMOVE (0x92) | not in spec | one, one message per removed projectile (1354) | - | loop |
+| PROJECTILE_ADD (0x91) | not in spec | one (1378) | - | one |
+| PROJECTILE_REMOVE (0x92) | not in spec | one, one message per removed projectile (1354) | - | one |
 
 - **Spec is wrong** for FOB_REMOVE: the writer never puts more than one FOB in it.
 - **Spec is ambiguous** for VEHICLE_ADD and FOB_ADD: "one or more" only happens on live clients. In demo files they always hold one record.
-- **Test**: in the 2021 demo, every VEHICLE_ADD (48), FOB_ADD (9), FOB_REMOVE (2), RALLY_ADD (5), SQUAD_NAME (32), PROJ_ADD (488) and PROJ_REMOVE (483) message holds exactly one record.
-- **prdemos**: loops on all of these and returns a list. That gives the same records as a single read, wrapped in a list.
+- **Test**: in the 2021 demo, every VEHICLE_ADD (48), FOB_ADD (9), FOB_REMOVE (2), RALLY_ADD (5), SQUAD_NAME (32), PROJECTILE_ADD (488) and PROJECTILE_REMOVE (483) message holds exactly one record.
+- **prdemos**: for types marked "loop", reads records until the body ends and returns them as a list of `<Message>Record` objects. For types marked "one", follows the writer: the record's fields sit directly on the message. As a best-effort fallback, a body with more than one record yields one message per record.
 
 ## 4. One-byte fields: signedness
 
@@ -186,7 +186,7 @@ out += struct.pack('<BBBB', DOD.team, not DOD.inverted, DOD.vehicles, len(DOD.po
 - **Inverted**: the spec says "Inverted (0,1)". The writer sends the negation, `not DOD.inverted` (331). In `realityzones.py` a non-inverted area is a combat area (allowed zone) and an inverted one is a DOD (lines 12-14 and 57-60 of that file). So the wire byte is 1 for a combat area and 0 for a DOD. The list covers every combat area, not only DODs: `getAllDODs()` returns `all_dods` (`realityzones.py` 233-234).
 - **DOD Type**: the spec says "Not (yet) used in PR". The writer sends `DOD.vehicles` (331). `realityzones.py` does use it to pick which vehicle and kit types a zone applies to (lines 43-44 and 316-325 of that file). The values are `LAND` 0, `SEA` 1, `PLANES` 2, `CHOPPERS` 3, `ALL` 4, `AERIAL` 5, `DEPLOYABLES` 6, `ANTIAIR` 7, `ANTITANK` 8 and `MINES` 9 (lines 480-490), with a default of 4 (line 266).
 - **Test**: in both demos the team 0 area has wire byte 1, the team 1 and team 2 areas have wire byte 0, and every type is 4.
-- **prdemos**: `Dod.inverted` holds the raw wire byte, so 1 means *not* inverted.
+- **prdemos**: `DodListRecord.inverted` holds the raw wire byte, so 1 means *not* inverted.
 
 ## 10. Message types missing from the spec
 

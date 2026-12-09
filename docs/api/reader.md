@@ -9,7 +9,7 @@ prdemos.read(path, limit=None)
 Opens a `.PRdemo` file and yields its messages in file order, one typed object per message.
 
 - `path`: path to the demo file, as a `str` or `pathlib.Path`
-- `limit`: stop after this many messages. `None` reads to the end.
+- `limit`: stop after this many messages. `None` reads to the end. It counts yielded messages, not protocol messages: in the rare case where one protocol message splits into several messages (see `parser.md`), the limit can fall between them.
 
 ```python
 import prdemos

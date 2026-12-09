@@ -1,13 +1,13 @@
 ---
 date: 2026-12-09
-status: accepted
+status: done
 ---
 
 # Message and entry naming
 
 ## Summary
 
-prdemos wraps the PR Tracker protocol. A protocol message is one frame: a length, a type byte and a body. For many types the spec defines the body as one or more entries and names them by entity: PLAYER_ADD "may contain one or more players", VEHICLE_UPDATE "may contain zero or more vehicles". **[known: spec text for PLAYER_ADD and VEHICLE_UPDATE; protocol-discrepancies.md, sections 1 and 3]** "Record" is the word prdemos' own docs use for one entry, not the spec's.
+prdemos wraps the PR Tracker protocol. A protocol message is one length-prefixed unit of the file: a length, a type byte and a body. For many types the spec defines the body as one or more entries and names them by entity: PLAYER_ADD "may contain one or more players", VEHICLE_UPDATE "may contain zero or more vehicles". **[known: spec text for PLAYER_ADD and VEHICLE_UPDATE; protocol-discrepancies.md, sections 1 and 3]** "Record" is the word prdemos' own docs use for one entry, not the spec's.
 
 In 13 types the protocol's message name sits on the entry class, and the message class has a plural made up by prdemos. **[known: from the code]**
 
@@ -85,10 +85,10 @@ That leaves four workable combinations: plurals flat, `Record` flat, `Record` ne
 
 ### Other shapes considered
 
-Both break the rule that one frame is one object, which follows from wrapping the protocol.
+Both break the rule that one protocol message is one object, which follows from wrapping the protocol.
 
-- **Flatten**: the parser yields each entry on its own, so a 0x10 message with 5 players yields 5 `PlayerUpdate` items. Removes the wrapper classes and the naming question, but yields a unit the protocol doesn't have. Snapshot lists (`FlagList`, `DodList`) would still need wrappers, and `read(limit=n)` would count items instead of frames.
-- **Plain lists**: the parser yields `list[PlayerUpdate]`. One frame stays one object, but the message loses its type: matching becomes `case [prdemos.PlayerUpdate(), *_]:`, and an empty list can't be classified.
+- **Flatten**: the parser yields each entry on its own, so a 0x10 message with 5 players yields 5 `PlayerUpdate` items. Removes the wrapper classes and the naming question, but yields a unit the protocol doesn't have. Snapshot lists (`FlagList`, `DodList`) would still need wrappers, and `read(limit=n)` would count items instead of protocol messages.
+- **Plain lists**: the parser yields `list[PlayerUpdate]`. One protocol message stays one object, but the message loses its type: matching becomes `case [prdemos.PlayerUpdate(), *_]:`, and an empty list can't be classified.
 
 ## Decision
 
@@ -158,12 +158,12 @@ Seven types hold exactly one entry in every demo file, so their fields sit direc
 
 VEHICLE_ADD, FOB_ADD and FOB_REMOVE follow the writer, not the spec. The spec allows "one or more", but the writer puts one entry in each. Multi-entry messages come only from the bulk `sendAll` methods, which never reach a demo file. If the writer is changed to follow the spec and batches these, the shape chosen now decides whether upgrading prdemos breaks consumers:
 
-- **Shape follows the spec**: these three keep a list (`VehicleAdd(vehicles=[VehicleAddRecord(...)])`). A batching writer breaks nothing and every frame stays one object. Today's files give one-item lists.
-- **Shape follows the writer**: fields sit directly on the message, and a batched frame is split into one message per entry for good. Consumer code survives a batching writer, but "one frame, one object" gets a documented exception for these three types.
+- **Shape follows the spec**: these three keep a list (`VehicleAdd(vehicles=[VehicleAddRecord(...)])`). A batching writer breaks nothing and every protocol message stays one object. Today's files give one-item lists.
+- **Shape follows the writer**: fields sit directly on the message, and a batched protocol message is split into one message per entry for good. Consumer code survives a batching writer, but "one protocol message, one object" gets a documented exception for these three types.
 
 Decided: shape follows the writer. The writer is what produces demo files, and prdemos already follows it wherever it and the spec disagree (protocol-discrepancies.md). Before publishing prdemos, confirm with the PR devs that the writer won't start batching these types. If it will, switching to the spec's shape before the first release costs no consumers.
 
-Fallback: entries carry no count or separator, and the frame length fixes where the body ends. If bytes remain after one entry, the parser reads the next entry and yields it as a separate message of the same type, so a body with three entries yields three messages. Neither the spec nor the writer produces this in demo files. It is a best-effort fallback with no guarantee: it assumes the extra bytes are well-formed entries, which nothing confirms, and consumers shouldn't rely on it. It is the one case where a frame yields more than one object, so message counts can exceed frame counts, and `read(limit=n)` can stop between messages split from one frame.
+Fallback: entries carry no count or separator, and the protocol message's length fixes where the body ends. If bytes remain after one entry, the parser reads the next entry and yields it as a separate message of the same type, so a body with three entries yields three messages. Neither the spec nor the writer produces this in demo files. It is a best-effort fallback with no guarantee: it assumes the extra bytes are well-formed entries, which nothing confirms, and consumers shouldn't rely on it. It is the one case where a protocol message yields more than one object, so yielded message counts can exceed protocol message counts, and `read(limit=n)` can stop between messages split from one protocol message.
 
 ### Tickets
 

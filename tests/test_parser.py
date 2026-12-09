@@ -23,19 +23,29 @@ from prdemos._parser import (
     parse_player_add,
     parse_player_remove,
     parse_player_update,
+    parse_projectile_add,
+    parse_projectile_remove,
+    parse_projectile_update,
     parse_rally_add,
     parse_rally_remove,
     parse_revive,
     parse_roundend,
     parse_server_details,
     parse_sl_orders,
-    parse_squad_names,
+    parse_squad_name,
     parse_tickets_team1,
+    parse_tickets_team2,
     parse_ticks,
     parse_vehicle_add,
     parse_vehicle_destroyed,
     parse_vehicle_update,
 )
+
+
+def message_bytes(type_byte: int, payload: bytes = b"") -> bytes:
+    """Build one protocol message: [uint16 length][type byte][payload]."""
+    msg = bytes([type_byte]) + payload
+    return struct.pack("<H", len(msg)) + msg
 
 
 class TestBuffer:
@@ -87,20 +97,27 @@ class TestBuffer:
         assert pos.y == 2
         assert pos.z == 3
 
+    def test_read_team_squad(self):
+        buf = Buffer(b"\x02\x83\x80")
+        assert buf.read_team_squad() == prdemos.TeamSquad(team=1, squad=2)
+        assert buf.read_team_squad() == prdemos.TeamSquad(team=2, squad=3)
+        assert buf.read_team_squad() == prdemos.TeamSquad(team=2, squad=0)
+
+    def test_read_squad_and_leader(self):
+        buf = Buffer(b"\x02\x83\x80")
+        assert buf.read_squad_and_leader() == (2, False)
+        assert buf.read_squad_and_leader() == (3, True)
+        assert buf.read_squad_and_leader() == (0, True)  # commander
+
     def test_remaining(self):
         buf = Buffer(b"\x01\x02\x03")
         buf.read(1)
         assert buf.remaining() == 2
 
 
-class TestMessageFraming:
-    def _frame(self, type_byte: int, payload: bytes = b"") -> bytes:
-        """Build a length-prefixed message: [uint16 length][type byte][payload]."""
-        msg = bytes([type_byte]) + payload
-        return struct.pack("<H", len(msg)) + msg
-
+class TestParseMessages:
     def test_parse_messages_yields_type_and_payload(self):
-        raw = self._frame(0xF1, b"\x03")
+        raw = message_bytes(0xF1, b"\x03")
         msgs = list(parse_messages(raw))
         assert len(msgs) == 1
         assert msgs[0][0] == 0xF1
@@ -108,45 +125,18 @@ class TestMessageFraming:
 
     def test_parse_messages_multiple(self):
         kill_payload = b"\x01\x02ak\x00"
-        raw = self._frame(0x50, kill_payload) + self._frame(0x50, kill_payload)
+        raw = message_bytes(0x50, kill_payload) + message_bytes(0x50, kill_payload)
         msgs = list(parse_messages(raw))
         assert len(msgs) == 2
 
     def test_parse_messages_empty_payload(self):
-        raw = self._frame(0xF0)
+        raw = message_bytes(0xF0)
         msgs = list(parse_messages(raw))
         assert len(msgs) == 1
         assert msgs[0][0] == 0xF0
 
 
-class TestCombatParsers:
-    def test_parse_kill(self):
-        buf = Buffer(b"\x01\x02ak47\x00")
-        result = parse_kill(buf)
-        assert result == prdemos.Kill(attacker=1, victim=2, weapon="ak47")
-
-    def test_parse_revive(self):
-        buf = Buffer(b"\x03\x07")
-        result = parse_revive(buf)
-        assert result == prdemos.Revive(medic=3, patient=7)
-
-    def test_parse_chat(self):
-        buf = Buffer(b"\x10\x03hey\x00")
-        result = parse_chat(buf)
-        assert result == prdemos.Chat(channel=16, player_id=3, message="hey")
-
-
-class TestMetaParsers:
-    def test_parse_ticks(self):
-        buf = Buffer(b"\x03")
-        result = parse_ticks(buf)
-        assert result == prdemos.Ticks(ticks=3)
-
-    def test_parse_roundend(self):
-        buf = Buffer(b"")
-        result = parse_roundend(buf)
-        assert result == prdemos.RoundEnd()
-
+class TestServerDetails:
     def test_parse_server_details(self):
         raw = (
             b"\x01\x00\x00\x00"  # version=1
@@ -181,28 +171,29 @@ class TestMetaParsers:
         assert result.tickets2 == 2000
 
 
-class TestPlayerParsers:
-    def test_parse_player_add(self):
-        raw = b"\x01A\x00\x00\x00\x02B\x00\x00\x00"
-        result = parse_player_add(Buffer(raw))
-        assert result == prdemos.PlayersAdd(
-            players=[
-                prdemos.PlayerAdd(id=1, ign="A", hash="", ip=""),
-                prdemos.PlayerAdd(id=2, ign="B", hash="", ip=""),
-            ]
-        )
+class TestDodList:
+    def test_parse_dod_list(self):
+        raw = b"\x01\x00\x00\x01\x00\x00\x80\x3f\x00\x00\x00\x40"
+        result = parse_dod_list(Buffer(raw))
+        assert result.dods[0].team == 1
+        assert result.dods[0].num_points == 1
+        assert result.dods[0].points == [prdemos.DodPoint(x=1.0, z=2.0)]
 
-    def test_parse_player_remove(self):
-        buf = Buffer(b"\x05")
-        result = parse_player_remove(buf)
-        assert result == prdemos.PlayerRemove(id=5)
 
+class TestPlayerUpdate:
     def test_parse_player_update_minimal(self):
         raw = b"\x01\x00\x05\x02"  # flags=0x0001, id=5, team=2
         result = parse_player_update(Buffer(raw))
         assert len(result.players) == 1
         assert result.players[0].id == 5
         assert result.players[0].team == 2
+
+    def test_parse_player_update_squad_leader(self):
+        raw = b"\x02\x00\x05\x83"  # flags=0x0002, id=5, squad byte 0x83
+        player = parse_player_update(Buffer(raw)).players[0]
+        assert player.squad == 3
+        assert player.is_squad_leader is True
+        assert player.team is None
 
     def test_parse_player_update_position(self):
         raw = b"\x00\x60\x03\x64\x00\xc8\x00\x2c\x01\x2d\x00"  # flags=0x6000, id=3
@@ -229,20 +220,27 @@ class TestPlayerParsers:
         assert result.players[0].vehicle.id == -1
         assert result.players[0].vehicle.seat_name is None
 
-    def test_parse_kit_allocated(self):
-        buf = Buffer(b"\x02rifleman\x00")
-        result = parse_kit_allocated(buf)
-        assert result == prdemos.KitAllocated(player_id=2, kit_name="rifleman")
 
-
-class TestVehicleParsers:
-    def test_parse_vehicle_add(self):
-        raw = b"\x0a\x00tank\x00\xe8\x03"
-        result = parse_vehicle_add(Buffer(raw))
-        assert result == prdemos.VehiclesAdd(
-            vehicles=[prdemos.VehicleAdd(id=10, name="tank", max_health=1000)]
+class TestPlayerAdd:
+    def test_parse_player_add(self):
+        raw = b"\x01A\x00\x00\x00\x02B\x00\x00\x00"
+        result = parse_player_add(Buffer(raw))
+        assert result == prdemos.PlayerAdd(
+            players=[
+                prdemos.PlayerAddRecord(id=1, ign="A", hash="", ip=""),
+                prdemos.PlayerAddRecord(id=2, ign="B", hash="", ip=""),
+            ]
         )
 
+
+class TestPlayerRemove:
+    def test_parse_player_remove(self):
+        buf = Buffer(b"\x05")
+        result = parse_player_remove(buf)
+        assert result == prdemos.PlayerRemove(id=5)
+
+
+class TestVehicleUpdate:
     def test_parse_vehicle_update_team(self):
         raw = b"\x01\x05\x00\x02"  # flags=0x01, id=5, team=2
         result = parse_vehicle_update(Buffer(raw))
@@ -261,70 +259,205 @@ class TestVehicleParsers:
         assert result.vehicles[0].position == prdemos.Position(100, 200, 300)
         assert result.vehicles[0].rotation == 90
 
+
+class TestVehicleAdd:
+    def test_parse_vehicle_add(self):
+        raw = b"\x0a\x00tank\x00\xe8\x03"
+        result = parse_vehicle_add(Buffer(raw))
+        assert result == prdemos.VehicleAdd(id=10, name="tank", max_health=1000)
+
+
+class TestVehicleDestroyed:
     def test_parse_vehicle_destroyed(self):
         buf = Buffer(b"\x05\x00\x01\x03")
         result = parse_vehicle_destroyed(buf)
         assert result == prdemos.VehicleDestroyed(id=5, is_killer_known=True, killer=3)
 
 
-class TestTeamParsers:
+class TestFobAdd:
     def test_parse_fob_add(self):
         raw = b"\x01\x00\x00\x00\x02\x0a\x00\x14\x00\x1e\x00"
         result = parse_fob_add(Buffer(raw))
-        assert result == prdemos.FobsAdd(
-            fobs=[prdemos.FobAdd(id=1, team=2, position=prdemos.Position(10, 20, 30))]
+        assert result == prdemos.FobAdd(
+            id=1, team=2, position=prdemos.Position(10, 20, 30)
         )
 
     def test_parse_fob_add_team_unsigned(self):
         raw = b"\x01\x00\x00\x00\xc8\x0a\x00\x14\x00\x1e\x00"
         result = parse_fob_add(Buffer(raw))
-        assert result.fobs[0].team == 200
+        assert result.team == 200
 
+
+class TestFobRemove:
     def test_parse_fob_remove(self):
-        raw = b"\x01\x00\x00\x00\x02\x00\x00\x00"
+        raw = b"\x01\x00\x00\x00"
         result = parse_fob_remove(Buffer(raw))
-        assert result == prdemos.FobsRemove(
-            fobs=[prdemos.FobRemove(id=1), prdemos.FobRemove(id=2)]
+        assert result == prdemos.FobRemove(id=1)
+
+
+class TestFlagUpdate:
+    def test_parse_flag_update(self):
+        buf = Buffer(b"\x02\x00\x01")
+        result = parse_flag_update(buf)
+        assert result == prdemos.FlagUpdate(id=2, new_owner=1)
+
+
+class TestFlagList:
+    def test_parse_flag_list(self):
+        raw = b"\x01\x00\x02\x0a\x00\x14\x00\x1e\x00\x32\x00"
+        result = parse_flag_list(Buffer(raw))
+        assert result == prdemos.FlagList(
+            flags=[
+                prdemos.FlagListRecord(
+                    id=1, owner=2, position=prdemos.Position(10, 20, 30), radius=50
+                )
+            ]
         )
 
+
+class TestKill:
+    def test_parse_kill(self):
+        buf = Buffer(b"\x01\x02ak47\x00")
+        result = parse_kill(buf)
+        assert result == prdemos.Kill(attacker=1, victim=2, weapon="ak47")
+
+
+class TestChat:
+    def test_parse_chat(self):
+        buf = Buffer(b"\x10\x03hey\x00")
+        result = parse_chat(buf)
+        assert result == prdemos.Chat(channel=16, player_id=3, message="hey")
+
+
+class TestTickets:
+    def test_parse_tickets_team1(self):
+        result = parse_tickets_team1(Buffer(b"\xe8\x03"))
+        assert result == prdemos.TicketsTeam1(tickets=1000)
+        assert result.team == 1
+
+    def test_parse_tickets_team2(self):
+        result = parse_tickets_team2(Buffer(b"\xe8\x03"))
+        assert result == prdemos.TicketsTeam2(tickets=1000)
+        assert result.team == 2
+
+    def test_tickets_base_pattern_matches_both_teams(self):
+        seen = []
+        for msg in prdemos.parse(
+            message_bytes(0x52, b"\xc8\x00") + message_bytes(0x53, b"\x64\x00")
+        ):
+            match msg:
+                case prdemos.Tickets(team=t, tickets=n):
+                    seen.append((t, n))
+        assert seen == [(1, 200), (2, 100)]
+
+
+class TestRallyAdd:
     def test_parse_rally_add(self):
         buf = Buffer(b"\x83\x01\x00\x02\x00\x03\x00")  # 0x83 = team 2, squad 3
         result = parse_rally_add(buf)
-        assert result == prdemos.RalliesAdd(
-            rallies=[
-                prdemos.RallyAdd(prdemos.TeamSquad(2, 3), prdemos.Position(1, 2, 3))
-            ]
+        assert result == prdemos.RallyAdd(
+            prdemos.TeamSquad(2, 3), prdemos.Position(1, 2, 3)
         )
 
-    def test_parse_rally_add_multi(self):
-        # Two rallies packed: 0x83 = team 2 squad 3, 0x02 = team 1 squad 2
-        buf = Buffer(b"\x83\x01\x00\x02\x00\x03\x00\x02\x04\x00\x05\x00\x06\x00")
-        result = parse_rally_add(buf)
-        assert result == prdemos.RalliesAdd(
-            rallies=[
-                prdemos.RallyAdd(prdemos.TeamSquad(2, 3), prdemos.Position(1, 2, 3)),
-                prdemos.RallyAdd(prdemos.TeamSquad(1, 2), prdemos.Position(4, 5, 6)),
-            ]
-        )
 
+class TestRallyRemove:
     def test_parse_rally_remove(self):
         buf = Buffer(b"\x83")  # 0x83 = team 2, squad 3
         result = parse_rally_remove(buf)
         assert result == prdemos.RallyRemove(prdemos.TeamSquad(2, 3))
 
-    def test_parse_squad_names(self):
-        buf = Buffer(b"\x82Alpha\x00")  # 0x82 = team 2, squad 2
-        result = parse_squad_names(buf)
-        assert result == prdemos.SquadNames(
-            names=[prdemos.SquadName(prdemos.TeamSquad(2, 2), "Alpha")]
+
+class TestCacheAdd:
+    def test_parse_cache_add(self):
+        raw = b"\x05\x0a\x00\x14\x00\x1e\x00"
+        result = parse_cache_add(Buffer(raw))
+        assert result == prdemos.CacheAdd(
+            caches=[prdemos.CacheAddRecord(id=5, position=prdemos.Position(10, 20, 30))]
         )
 
+
+class TestCacheRemove:
+    def test_parse_cache_remove(self):
+        result = parse_cache_remove(Buffer(b"\x05"))
+        assert result == prdemos.CacheRemove(id=5)
+
+
+class TestCacheReveal:
+    def test_parse_cache_reveal(self):
+        result = parse_cache_reveal(Buffer(b"\x05\x06"))
+        assert result == prdemos.CacheReveal(
+            caches=[prdemos.CacheRevealRecord(id=5), prdemos.CacheRevealRecord(id=6)]
+        )
+
+
+class TestIntelChange:
+    def test_parse_intel_change(self):
+        buf = Buffer(b"\xfe")
+        result = parse_intel_change(buf)
+        assert result == prdemos.IntelChange(intel_count=-2)
+
+
+class TestProjectileUpdate:
+    def test_parse_projectile_update(self):
+        raw = b"\x07\x00\x2d\x00\x0a\x00\x14\x00\x1e\x00"
+        result = parse_projectile_update(Buffer(raw))
+        assert result == prdemos.ProjectileUpdate(
+            projectiles=[
+                prdemos.ProjectileUpdateRecord(
+                    id=7, rotation=45, position=prdemos.Position(10, 20, 30)
+                )
+            ]
+        )
+
+
+class TestProjectileAdd:
+    def test_parse_projectile_add(self):
+        raw = b"\x07\x00\x03\x01rocket\x00\x2d\x00\x0a\x00\x14\x00\x1e\x00"
+        result = parse_projectile_add(Buffer(raw))
+        assert result == prdemos.ProjectileAdd(
+            id=7,
+            player_id=3,
+            type=1,
+            template_name="rocket",
+            rotation=45,
+            position=prdemos.Position(10, 20, 30),
+        )
+
+
+class TestProjectileRemove:
+    def test_parse_projectile_remove(self):
+        result = parse_projectile_remove(Buffer(b"\x07\x00"))
+        assert result == prdemos.ProjectileRemove(id=7)
+
+
+class TestRevive:
+    def test_parse_revive(self):
+        buf = Buffer(b"\x03\x07")
+        result = parse_revive(buf)
+        assert result == prdemos.Revive(medic=3, patient=7)
+
+
+class TestKitAllocated:
+    def test_parse_kit_allocated(self):
+        buf = Buffer(b"\x02rifleman\x00")
+        result = parse_kit_allocated(buf)
+        assert result == prdemos.KitAllocated(player_id=2, kit_name="rifleman")
+
+
+class TestSquadName:
+    def test_parse_squad_name(self):
+        buf = Buffer(b"\x82Alpha\x00")  # 0x82 = team 2, squad 2
+        result = parse_squad_name(buf)
+        assert result == prdemos.SquadName(prdemos.TeamSquad(2, 2), "Alpha")
+
+
+class TestSLOrders:
     def test_parse_sl_orders(self):
         raw = b"\x83\x05\x0a\x00\x14\x00\x1e\x00"  # 0x83 = team 2, squad 3
         result = parse_sl_orders(Buffer(raw))
         assert result == prdemos.SLOrders(
             orders=[
-                prdemos.SLOrder(
+                prdemos.SLOrdersRecord(
                     prdemos.TeamSquad(2, 3), 5, prdemos.Position(10, 20, 30)
                 )
             ]
@@ -335,57 +468,50 @@ class TestTeamParsers:
         result = parse_sl_orders(Buffer(raw))
         assert result.orders[0].order_type == -1
 
-    def test_parse_tickets(self):
-        buf = Buffer(b"\xe8\x03")
-        result = parse_tickets_team1(buf)
-        assert result == prdemos.Tickets(team=1, tickets=1000)
+
+class TestRoundEnd:
+    def test_parse_roundend(self):
+        buf = Buffer(b"")
+        result = parse_roundend(buf)
+        assert result == prdemos.RoundEnd()
 
 
-class TestObjectiveParsers:
-    def test_parse_flag_list(self):
-        raw = b"\x01\x00\x02\x0a\x00\x14\x00\x1e\x00\x32\x00"
-        result = parse_flag_list(Buffer(raw))
-        assert result == prdemos.FlagList(
-            flags=[
-                prdemos.Flag(
-                    id=1, owner=2, position=prdemos.Position(10, 20, 30), radius=50
-                )
-            ]
+class TestTicks:
+    def test_parse_ticks(self):
+        buf = Buffer(b"\x03")
+        result = parse_ticks(buf)
+        assert result == prdemos.Ticks(ticks=3)
+
+
+class TestSingleEntrySplit:
+    """Best-effort fallback: extra entries in a single-entry type split."""
+
+    def test_one_entry_yields_one_message(self):
+        raw = message_bytes(0x31, b"\x01\x00\x00\x00")
+        assert list(prdemos.parse(raw)) == [prdemos.FobRemove(id=1)]
+
+    def test_two_entries_yield_two_messages(self):
+        # 0x83 = team 2 squad 3, 0x02 = team 1 squad 2
+        raw = message_bytes(
+            0x60, b"\x83\x01\x00\x02\x00\x03\x00\x02\x04\x00\x05\x00\x06\x00"
         )
+        assert list(prdemos.parse(raw)) == [
+            prdemos.RallyAdd(prdemos.TeamSquad(2, 3), prdemos.Position(1, 2, 3)),
+            prdemos.RallyAdd(prdemos.TeamSquad(1, 2), prdemos.Position(4, 5, 6)),
+        ]
 
-    def test_parse_flag_update(self):
-        buf = Buffer(b"\x02\x00\x01")
-        result = parse_flag_update(buf)
-        assert result == prdemos.FlagUpdate(id=2, new_owner=1)
-
-    def test_parse_cache_add(self):
-        raw = b"\x05\x0a\x00\x14\x00\x1e\x00"
-        result = parse_cache_add(Buffer(raw))
-        assert result == prdemos.CachesAdd(
-            caches=[prdemos.CacheAdd(id=5, position=prdemos.Position(10, 20, 30))]
+    def test_split_keeps_message_order(self):
+        raw = (
+            message_bytes(0x92, b"\x01\x00\x02\x00")
+            + message_bytes(0xF1, b"\x01")
+            + message_bytes(0x92, b"\x03\x00")
         )
-
-    def test_parse_cache_remove(self):
-        result = parse_cache_remove(Buffer(b"\x05"))
-        assert result == prdemos.CacheRemove(id=5)
-
-    def test_parse_cache_reveal(self):
-        result = parse_cache_reveal(Buffer(b"\x05\x06"))
-        assert result == prdemos.CachesReveal(
-            caches=[prdemos.CacheReveal(id=5), prdemos.CacheReveal(id=6)]
-        )
-
-    def test_parse_intel_change(self):
-        buf = Buffer(b"\xfe")
-        result = parse_intel_change(buf)
-        assert result == prdemos.IntelChange(intel_count=-2)
-
-    def test_parse_dod_list(self):
-        raw = b"\x01\x00\x00\x01\x00\x00\x80\x3f\x00\x00\x00\x40"
-        result = parse_dod_list(Buffer(raw))
-        assert result.dods[0].team == 1
-        assert result.dods[0].num_points == 1
-        assert result.dods[0].points == [prdemos.DodPoint(x=1.0, z=2.0)]
+        assert list(prdemos.parse(raw)) == [
+            prdemos.ProjectileRemove(id=1),
+            prdemos.ProjectileRemove(id=2),
+            prdemos.Ticks(ticks=1),
+            prdemos.ProjectileRemove(id=3),
+        ]
 
 
 class TestParse:
