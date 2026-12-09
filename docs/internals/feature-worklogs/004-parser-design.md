@@ -203,8 +203,8 @@ Using a Union type alias for the `Message` type:
 ```python
 Message = Kill | Revive | PlayersAdd | PlayersUpdate | ...
 
-def parse(data: bytes) -> Iterator[Message]:
-    ...
+
+def parse(data: bytes) -> Iterator[Message]: ...
 ```
 
 **Option 1: Union type alias (chosen)**
@@ -214,6 +214,7 @@ class Kill:
     attacker: int
     victim: int
     weapon: str
+
 
 Message = Kill | Revive | ...
 ```
@@ -230,6 +231,7 @@ Cons:
 ```python
 class Message(ABC):
     pass
+
 
 @dataclass(slots=True)
 class Kill(Message):

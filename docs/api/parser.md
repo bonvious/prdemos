@@ -69,4 +69,4 @@ Inside a body, numbers are little-endian integers or 32-bit floats, strings are 
 
 Any other type byte yields `UnknownMessage(type_byte, payload)`, so demos with message types this version doesn't know still parse.
 
-Fields of each message type are in `src/prdemos/messages.py`. Where the tracker protocol spec and the realitytracker parser disagree, and which side prdemos follows, is in `protocol-discrepancies.md`.
+Fields of each message type are in `src/prdemos/messages.py`. Where the protocol spec disagrees with what the game server's demo writer actually writes (prdemos follows the writer) is in `protocol-discrepancies.md`.

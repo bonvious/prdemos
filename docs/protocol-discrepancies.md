@@ -1,247 +1,217 @@
-# Protocol vs Realitytracker Discrepancies
+# Protocol Spec vs Demo Writer
 
-Differences and ambiguities between the official [PR Tracker protocol spec](https://docs.google.com/spreadsheets/d/1ArciEg1rkG_MHzSYWphje1s071a6kD2ojuD58nVmwAE/edit) and the realitytracker JavaScript implementation (`realitytracker/js/parser.js`).
+Where the official [PR Tracker protocol spec](https://docs.google.com/spreadsheets/d/1ArciEg1rkG_MHzSYWphje1s071a6kD2ojuD58nVmwAE/edit) is wrong, incomplete or ambiguous compared to what the game server actually writes into `.PRdemo` files.
 
-Items marked **Q** need clarification from the developer.
-Items marked **RT-only** are in realitytracker but not in the protocol spec.
+The ground truth is the server-side demo writer, the decompiled `realitytracker.py` (game path `mods/pr/python/game/realitytracker.py`). Its header says it was compiled 2024-05-11 (line 5) and it writes `PROTOCOL_VERSION = 3` (line 6). All line numbers below refer to that file unless another file is named. Demos written by other server builds may differ, and this doc cannot tell how. prdemos follows the writer.
 
----
+Naming trap: "realitytracker" is also the name of a separate JavaScript demo viewer (`realitytracker/js/parser.js`). This doc calls that one "the JS viewer" and the Python file "the writer".
 
-## 1. Multiplicity Conflicts (single vs loop)
-
-These messages disagree on whether a single message can contain one record or many.
-
-| Message | Protocol says | Realitytracker does | Notes |
-|---------|--------------|-------------------|-------|
-| PLAYER_REMOVE (0x12) | "One player maximum" | Loops `while (pos != length)` | **Resolved**: Writer always sends `struct.pack('<B', p.index)` - one byte, one player. Loop is harmless but unnecessary. |
-| VEHICLE_ADD (0x21) | "May contain one or more" | Reads single (no loop) | **Resolved**: `newVehicle()` writes single; `sendAll()` packs all vehicles in a loop. Multiple records confirmed possible. RT parser is buggy - drops vehicles after the first on initial sync. |
-| RALLY_ADD (0x60) | "Contains only one rally." | Loops `while (pos != length)` | **Resolved**: `addRally()` writes single; `sendAll()` packs all rallies. Multiple records possible. Protocol note describes incremental updates only. RT loop is correct. |
-| SQUAD_NAME (0xA2) | "always one per message" | Loops `while (pos != length)` | **Resolved**: `newSquad()` writes single; `sendAll()` packs all squad names. Multiple confirmed in real demos. RT loop is correct. |
-| CACHE_REMOVE (0x71) | "Maximum one per message" | Loops `while (pos != length)` | **Resolved**: `cacheDestroyed()` writes `struct.pack('<B', cache.index)` - single byte. Protocol is correct. RT loop is harmless. |
-
-**Resolved**: Protocol multiplicity notes describe incremental event messages only.
-`sendAll()` (sent on round start or new client connect) packs multiple records per
-message for VEHICLE_ADD, RALLY_ADD, SQUAD_NAME. Parsers must loop all three.
-PLAYER_REMOVE and CACHE_REMOVE are event-only (no bulk send path) - single is safe.
+Tests mentioned below were run against `tests/fixtures/small.PRdemo` (recorded January 2026) and a full 2021 demo (kashan_desert, gpm_cq, layer 128).
 
 ---
 
-## 2. Type Signedness Mismatches
+## 1. File framing and compression
 
-The protocol specifies one signedness, realitytracker reads another.
+- **Spec**: each message is a 2-byte length followed by that many bytes, the first being the type. Compression is not mentioned.
+- **Writer**: the length is `<H` and counts the type byte plus the body (1563-1564). The finished file is compressed as one zlib stream (1489-1506).
+- **prdemos**: `read()` decompresses with `zlib.decompress()`, then parses the frames.
 
-| Message | Field | Protocol type | RT reads as | Writer packs as | Verdict |
-|---------|-------|--------------|-------------|-----------------|---------|
-| TICK (0xF1) | tick delta | "Byte" (unsigned) | `getInt8` (signed) | `struct.pack('<B', delta)` uint8, capped at 255 | **Protocol correct. RT is wrong** - delta 128-255 would read as negative. prdemos uses uint8 = correct. |
-| SERVERDETAILS | Max Players | "Byte" (unsigned) | `getInt8` (signed) | `struct.pack('<B', cls.maxPlayers)` uint8 | Max 100 in PR, no practical issue either way. |
-| SERVERDETAILS | Opfor/Blufor tickets | "uint16" (unsigned) | `getInt16` (signed) | `struct.pack('<H', ...)` uint16 | **Resolved**: developer confirmed writer uses int16. Spec was wrong. (Note: `updateTickets` sends int16 `struct.pack('<h', remaining)` which can be negative - signed on wire.) |
-| PLAYER_UPDATE | Health | "Byte" (unsigned) | `getInt8` (signed) | `struct.pack('<b', int(self.health))` int8 | **RT correct, Protocol wrong**. Writer explicitly uses signed byte. Value -2 used for "invalid state" (health out of [0,100] range). |
-| PLAYER_UPDATE | Vehicle Seat number | "Byte" (unsigned) | `getInt8` (signed) | `struct.pack('<B', self.vehicleslot)` uint8 | Range [0-2], no practical issue either way. |
+## 2. Which writer paths reach a demo file
 
----
+Not stated in the spec, but it decides how many records a message can hold. The writer sends each message type through one of two paths:
 
-## 3. PLAYER_UPDATE isJoining (flag 0x1000) - Ignored
+- **File and live clients**: `writeToAll` (1529-1535), used by events and per-update diffs.
+- **Live clients only**: the `sendAll` methods, called from `writeFullStateToClient` (160-164) when a live client authenticates (153-157). A `sendAll` reaches the file only when a `roundStart` calls it with `client=None`. That happens for `ServerDetails` (264), `Player` (385), `Flags` (926) and `Caches` (1208), and no other class.
 
-- **Protocol**: "isJoining (True until player first spawns)", bool, 1 byte
-- **Realitytracker**: Reads 1 byte but throws it away with `pos++` and a comment:
-  `//This will be removed next protocol version`
+So the bulk `sendAll` messages of `Vehicle` (886-899), `Fobs` (999-1006), `Rallies` (1048-1056), `SquadNames` (1175-1185) and `SLOrders` (1281-1288) never appear in demo files. Two of them would fail even on a live client:
 
-Additionally, when isAlive becomes true, realitytracker force-sets `Player.isJoining = false`
-regardless of the isJoining field.
-
-**Resolved**: Developer says isJoining is redundant (Jul 2017): "Just set a player's
-isJoining to false the moment he spawns, does same exact thing." Still on the wire
-but safe to ignore - RT's approach of tracking first isAlive=true is equivalent.
-
----
-
-## 4. SERVERDETAILS - Mapsize Optionality
-
-- **Protocol**: Lists Mapsize (Float, 4 bytes) as field 15 with no "optional" note
-- **Realitytracker**: Treats it as optional with an early-return guard:
-  ```js
-  if (pos == FullMessage.byteLength) return
-  // ...reads MapSize...
-  ```
-  Comment: `//Version Oct 2018 - added mapsize in file`
-
-**Q**: Is Mapsize present in all demo files from version 3+? Or only from a certain date?
-Realitytracker guards against its absence, suggesting older v3 demos lack it.
-
-**Note**: go-prdemo reads Mapsize unconditionally (no guard). If CAS-ual-TY knows
-the current writer always emits it, the guard is only needed for pre-Oct-2018
-historical demos.
-
-### Additional ServerDetails fields (from CAS-ual-TY, has writer access)
-
-CAS-ual-TY comments on the protocol spec mention extra fields after MapSize.
-Two different descriptions exist - see "Unconfirmed: ServerDetails JSON Extension"
-section below for the latest (a JSON string blob, resolved May 2025).
-
-An earlier comment lists individual typed fields (server_type String,
-round_start_time_utc int, chat_enable/chat_team/chat_squad bools) - this may
-be an earlier proposal superseded by the JSON approach.
-
----
-
-## 5. SERVERDETAILS - tickets1/tickets2 Team Assignment
-
-The protocol labels them "Opfor tickets" and "Blufor tickets" (rows 13-14).
-The Tickets messages are TICKETS_TEAM1 (0x52) and TICKETS_TEAM2 (0x53).
-
-- Realitytracker stores ServerDetails tickets as `tickets1` / `tickets2` (positional)
-  and TICKETS_TEAM1 also writes to `tickets1`.
-
-**Resolved**: Developer confirmed (Jul 2017): "opfor is actually 1 in the engine"
-and opfor comes before blufor on the wire. So: opfor = team 1, blufor = team 2,
-wire order is opfor first for both team names and tickets.
-
-**Supported by CasualStats** (https://cas-ual-ty.github.io/PR-Stats/): Map pages list
-factions as `faction1 / faction2` alongside "Team 1 Wins" / "Team 2 Wins" columns.
-E.g. Vung Ro shows `vnnva / vnusmc` - Team 1 = NVA (opfor), Team 2 = USMC (blufor).
-Consistent with opfor = team 1, blufor = team 2.
-
-**Realitytracker viewer colors**: Team 1 (opfor) = **Red** (`#FF0000`), Team 2 (blufor) =
-**Blue** (`#0040FF`). Defined in `canvas.js` as `Style_RedTeam` / `Style_BlueTeam`, indexed
-by `team - 1`. Note: `main.js` squad color arrays have backwards variable names again -
-`opSquadColors` starts with blue, `bluSquadColors` starts with red - but the rendering
-pipeline resolves correctly via the team index.
-
-**Writer variable naming is backwards** (confirmed from realitytracker.py source):
 ```python
-BLUFOR = 1   # misleading - this is actually opfor in PR
-OPFOR  = 2   # misleading - this is actually blufor in PR
+# fmt: off
+for team in [1, 2]:
+    for squad in cls.rallies[team]:
+        out += Rallies.serializeRally(team, squad, cls.rallies[team][squad])
+# fmt: on
+```
 
-cls.teamnameBlu = bf2.gameLogic.getTeamName(BLUFOR)  # = opfor team name (e.g. Russia)
-cls.teamnameOp  = bf2.gameLogic.getTeamName(OPFOR)   # = blufor team name (e.g. USA)
+`cls.rallies` has only two entries (1015, 1025), so `cls.rallies[2]` raises `IndexError` before anything is written (1050-1052). `SquadNames.sendAll` calls `writeToOneClientOrFile` without the `message` argument (1184):
 
-# Wire order in ServerDetails header:
+```python
+# fmt: off
+Output.writeToOneClientOrFile(client, Output.MESSAGETYPE_SQUADNAME + msg)
+# fmt: on
+```
+
+## 3. Records per message
+
+| Message | Spec | Writer, demo file | Writer, live `sendAll` only | prdemos |
+|---|---|---|---|---|
+| PLAYER_ADD (0x11) | one or more | one or more (571-581, 627-629) | - | loop |
+| PLAYER_UPDATE (0x10) | one or more | one or more (595-599) | - | loop |
+| VEHICLE_ADD (0x21) | one or more | one (834-839) | many, also empty (891-897) | loop |
+| VEHICLE_UPDATE (0x20) | zero or more | one or more, only written if non-empty (879-880) | many, also empty (898) | loop |
+| FOB_ADD (0x30) | one or more | one (983-988) | many (999-1005) | loop |
+| FOB_REMOVE (0x31) | one or more | one (991-996) | - | loop |
+| RALLY_ADD (0x60) | one | one (1029-1033) | never written, see section 2 | loop |
+| SQUAD_NAME (0xA2) | one | one (1169-1172) | never written, see section 2 | loop |
+| DODLIST (0x01) | 0 or more | one or more, only written if non-empty (329-336) | - | loop |
+| SLORDERS (0xA3) | 0 or more | one or more, only written if non-empty (1291-1302) | many | loop |
+| PROJ_ADD (0x91) | not in spec | one (1378) | - | loop |
+| PROJ_REMOVE (0x92) | not in spec | one, one message per removed projectile (1354) | - | loop |
+
+- **Spec is wrong** for FOB_REMOVE: the writer never puts more than one FOB in it.
+- **Spec is ambiguous** for VEHICLE_ADD and FOB_ADD: "one or more" only happens on live clients. In demo files they always hold one record.
+- **Test**: in the 2021 demo, every VEHICLE_ADD (48), FOB_ADD (9), FOB_REMOVE (2), RALLY_ADD (5), SQUAD_NAME (32), PROJ_ADD (488) and PROJ_REMOVE (483) message holds exactly one record.
+- **prdemos**: loops on all of these and returns a list. That gives the same records as a single read, wrapped in a list.
+
+## 4. One-byte fields: signedness
+
+The spec writes most one-byte fields as "Byte" with no sign. It says "Unsigned Byte" only for the PLAYER_UPDATE player ID and the DODLIST point count, and "byte (signed)" only for intel. The writer packs every one-byte field as unsigned `<B`, except these signed `<b` fields:
+
+| Message | Field | Spec | Writer | prdemos |
+|---|---|---|---|---|
+| PLAYER_UPDATE | Health | Byte | `<b` (486), see section 6 | int8 |
+| SLORDERS | Order type | "Order type enum", "from 3 to 9" | `<b`, -1 = no order (1274-1278) | int8 |
+| INTEL_CHANGE | New intel count | byte (signed) | `<b` (1224, 1247) | int8 |
+
+```python
+# fmt: off
+if orderWithType is None:
+    orderWithType = (
+     -1, (0, 0, 0))
+return struct.pack('<Bb', (team - 1) * 128 + squad, orderWithType[0]) + positionToByteString(orderWithType[1])
+# fmt: on
+```
+
+- **Test**: the 2021 demo has 4 SL orders with type -1. The other types seen are 4, 5, 6, 7 and 9.
+- **prdemos**: reads every other one-byte field as uint8. This includes PLAYER_UPDATE team (457) and seat number (469), VEHICLE_UPDATE team (755) and FOB_ADD team (1011).
+
+## 5. SERVERDETAILS (0x00)
+
+### Time Per Tick
+
+- **Spec**: "Time Per Tick", float.
+- **Writer**: writes `g_update_interval` (272). That is the interval of the timer that writes TICK messages (84, 122-135), set from the `UPDATE_INTERVAL` config (28-29), with a default of 0.3 (10). It is not the unit of a TICK value. TICK counts 0.04 s steps (128), as the spec's TICK sheet says.
+- **Test**: both demos store 0.3, and the TICK values are mostly 7 to 9.
+- **prdemos**: `demo_time_per_tick` is this raw float. Elapsed time is the sum of `Ticks.ticks` times 0.04 s.
+
+### Integer widths
+
+| Field | Spec | Writer | prdemos |
+|---|---|---|---|
+| Round length | int16 | `<H` (276) | uint16 |
+| Briefing time | int16 | `<H` (277) | uint16 |
+| Start time | int32 | `<I` (282) | uint32 |
+
+The two ticket fields are `<H` in the writer (283-284), matching the spec's uint16. The TICKETS_TEAM1/TEAM2 messages, by contrast, are signed `<h` and can be negative (295, 298), matching the spec's int16 for those messages.
+
+### Team order and the opfor/blufor labels
+
+- **Spec**: "Opfor Team Name", "Blufor Team Name", "Opfor tickets", "Blufor tickets", in that order.
+- **Writer**: writes team 1 first and team 2 second. Its own constants call team 1 `BLUFOR` and team 2 `OPFOR` (16-17, 256-257). This is the reverse of the spec's labels.
+
+```python
+# fmt: off
 message += cls.teamnameBlu + '\x00' + cls.teamnameOp + '\x00'
-# → opfor name first, blufor name second
-```
-The variable names are backwards relative to what they hold. Wire order is still
-opfor-first. Parsers must read first string as opfor, second as blufor.
-
----
-
-## 6. Team+Squad Byte - Bit Extraction Inconsistency in RT
-
-Protocol describes the Team+Squad byte for Rally, SquadName, and SLOrders as:
-"Left bit is Team (0 for team 1, 1 for team 2), rest is Squad number."
-
-Realitytracker is inconsistent in how it extracts the squad number:
-
-| Message | RT code | Effective bits |
-|---------|---------|---------------|
-| Rally/SLOrder | `TeamSquad % 128` | 7 bits (0-127) |
-| SquadName | `teamsquad & 0x0F` | 4 bits (0-15) |
-
-**Resolved from writer**: All messages use the same encoding: `(team-1) * 128 + squad`
-(e.g. `addRally`, `newSquad`, `serializeRally`, `delRally`). Squad is bits 0-6 (low 7 bits,
-mask `& 0x7F` or `% 128`). RT's `& 0x0F` for SquadName is technically incorrect but
-works in practice (PR max 9 squads ≤ 15). Use `% 128` / `& 0x7F` as canonical.
-
----
-
-## 7. Undocumented Message Types
-
-These exist in realitytracker's `MESSAGETYPE` enum but have no protocol spec sheet:
-
-| Type | Name | RT handler | Notes |
-|------|------|-----------|-------|
-| 0x80 | MARKER_ADD | `unknownMessage` | Acknowledged, not implemented |
-| 0x81 | MARKER_REMOVE | `unknownMessage` | Acknowledged, not implemented |
-| 0x90 | PROJ_UPDATE | `ProjUpdate` | Fully implemented, loops, format: uint16 id + int16 rot + 3x int16 pos |
-| 0x91 | PROJ_ADD | `ProjAdd` | Fully implemented, single, format: uint16 id + byte playerid + byte type + string template + int16 rot + 3x int16 pos |
-| 0x92 | PROJ_REMOVE | `ProjRemoved` | Fully implemented, single, uint16 id |
-| 0xFD | PRIVATEMESSAGE | (none) | Defined but no handler |
-| 0xFE | ERRORMESSAGE | (none) | Defined but no handler |
-
-**Q**: Can we get protocol sheets for PROJ_ADD/UPDATE/REMOVE? They're critical for
-mortar/artillery tracking. Also: what are MARKER, PRIVATEMESSAGE, ERRORMESSAGE?
-
----
-
-## 8. PROJ_ADD - Single vs Multi
-
-- Realitytracker reads PROJ_ADD as **single** (no loop)
-- Realitytracker reads PROJ_REMOVE as **single** (no loop, just `getUint16(pos,true)`)
-- PROJ_UPDATE **loops** `while (pos != length)`
-
-**Q**: Can PROJ_ADD or PROJ_REMOVE contain multiple records?
-
-**Note**: go-prdemo (CAS-ual-TY, has server licence / writer access) also reads
-PROJ_ADD and PROJ_REMOVE as single, matching RT. Only PROJ_UPDATE has a slice type.
-This is two independent implementations agreeing on single - prdemos may be wrong
-to loop all three.
-
----
-
-## 9. DODLIST - Team Value Range and Multiplicity
-
-- **Protocol**: Team field is "Byte", values "(0,1,2)"
-- Team 0 is valid (neutral/unowned DOD areas)
-
-**Q**: When is team=0 used? Is it for map boundaries that apply to both teams?
-
-**Multiplicity**: Protocol doesn't specify. Both realitytracker (`while (pos != length)`
-loop, pushes to `currentDODList` array) and go-prdemo (`DoDs []DoD` slice type) read
-multiple records per message. Confirmed with real demo data: test fixture has 3 DoD
-records in one message. prdemos fixed to loop.
-
----
-
-## 10. ROUNDEND (0xF0) Handler Difference
-
-- **Protocol**: "No extra data in this message"
-- **Realitytracker**: Maps to `Stop` function (not `roundEnd`). The message handler
-  registered is actually the main `Stop` function (line 1968), not the `roundEnd` function
-  defined at line 1425. The `roundEnd` function exists but is unused - minor RT code issue.
-
----
-
-## 11. Projectile Message Reordering in RT
-
-Realitytracker reorders projectile messages during initial parse (parser.js:1811-1819):
-```js
-if (messageType == MESSAGETYPE.PROJ_UPDATE || ...)
-    this.messages.splice(this._lasttickIndex, 0, message);
+message += struct.pack('<I', cls.roundStartTime)
+message += struct.pack('<H', bf2.gameLogic.getTickets(BLUFOR))
+message += struct.pack('<H', bf2.gameLogic.getTickets(OPFOR))
+message += struct.pack('<f', bf2.gameLogic.getWorldSize()[0] / 1024.0)
+# fmt: on
 ```
 
-This inserts projectile messages *before* the preceding TICK message for interpolation
-purposes. This is a display optimization and not relevant to data parsing, but worth
-knowing - the actual wire order differs from RT's internal message order.
+- **Which team is opfor**: the writer does not show this. A developer comment on the spec (Jul 2017) says opfor is team 1 in the engine. That matches the spec's order, so the writer's constant names are the misleading part.
+- **Starting tickets may be 0**: the writer's own TODO (70-74) says tickets are not yet set when the round starts, which "results in sending 0 for tickets on the first tick". Neither tested demo shows it (650/650 and 750/750).
+- **prdemos**: the first string is `opfor_team` and the second `blufor_team`. `tickets1` is team 1 and `tickets2` is team 2.
 
----
+### Mapsize and trailing data
 
-## Unconfirmed: ServerDetails JSON Extension
+- **Spec**: Mapsize, float, last row.
+- **Writer**: always writes it, as `getWorldSize()[0] / 1024.0` (285), and writes nothing after it (286).
+- **JSON extension**: CAS-ual-TY's comments on the spec (2024-2025) describe a JSON string appended after Mapsize. It is absent from this writer build, which predates those comments.
+- **Test**: neither tested demo has any bytes after Mapsize, including the January 2026 one. Both store 4.0.
+- **prdemos**: reads Mapsize only if 4 bytes remain (`None` otherwise) and ignores any trailing bytes. Whether demos older than this writer build lack Mapsize is unknown.
 
-From CAS-ual-TY's comments on the protocol spec (Jun-Jul 2024, resolved May 2025):
+## 6. PLAYER_UPDATE (0x10)
 
-After MapSize, the writer may append a **null-terminated JSON string** containing:
-- `type` (string): "public" / "private" / "local" / "coop"
-- `licenseKeyHash` (string): sha1 of server license key, null if type is not "public"
-- `briefingTime` (added Jan 2025)
+- **Health**: the spec gives no range or special values. The writer sends signed values (486), and full-state records pack `self.health % 256` as `<B`, which is the same bits (427). 0 to 100 is normal. Out-of-range values become -2, a missing damage value becomes `HEALTH_ERROR` = -128 (344), and a player with no soldier gets 0 (473-482). Test: the 2021 demo contains -2 seventy-one times.
 
-Not confirmed on the wire - tested v3 demos from Jan 2026 (Alliance EU server)
-and found zero bytes remaining after MapSize. Either the server hadn't updated
-or the feature is not yet deployed. Parse with a guard if present.
+```python
+# fmt: off
+soldier = p.getDefaultVehicle()
+if soldier is not None:
+    health = soldier.getDamage()
+    if health is not None:
+        if not 0 <= health <= 100:
+            health = -2
+    else:
+        health = HEALTH_ERROR
+else:
+    health = 0
+# fmt: on
+```
 
----
+- **isAlive**: the spec only says "isAlive". The writer sends `False` while the player is wounded (man down), not just when dead (511):
 
-## Summary: What prdemos Does Today
+```python
+# fmt: off
+alive = p.isAlive() and not p.isManDown()
+# fmt: on
+```
 
-| Issue | prdemos choice | Matches | Notes |
-|-------|---------------|---------|-------|
-| PLAYER_REMOVE | Single | Protocol | Writer confirmed single |
-| VEHICLE_ADD | Loop | Protocol | Writer confirmed multi possible in sendAll |
-| RALLY_ADD | Single | Protocol | **Wrong**: sendAll packs multiple - should loop |
-| SQUAD_NAME | Loop | Realitytracker | Writer confirmed multi in sendAll |
-| CACHE_REMOVE | Single | Protocol | Writer confirmed single |
-| TICK delta | uint8 | Protocol | Writer confirmed uint8, capped at 255 |
-| Health (player) | int8 | Realitytracker | Writer confirmed int8; -2 used for invalid state |
-| Mapsize | Guarded (`None` if absent) | Realitytracker (guarded) | |
-| isJoining | Read and use | Protocol | |
-| Team+Squad | `& 0x0F` (4 bits) | RT SquadName | **Wrong**: writer uses low 7 bits - should use `% 128` |
-| DOD_LIST | Loop | Both (RT and go-prdemo) | |
-| Projectiles | All loop | Neither (RT: add/remove single, update loops) | |
+- **Flag bits 128 and 1024**: the spec says they are unused. In full-state records the writer sets the flags to `PLAYERUPDATEFLAGS_ALL = 65535`, so both bits are on but carry no data (366, 419, 438). These records are written at round start (385, 603-610). A parser must not read anything for these bits.
+- **Negative vehicle IDs**: the spec only says to skip the seat fields. The writer uses -1 when a player leaves a vehicle (844). A player who has not entered one since the tracker started tracking them has -1001 (`VEHICLEID_ERROR_NOTINITIALIZED`, 393, 700).
+- **Seat number**: the spec says "Only [0-2]". The writer packs `realityvehicles.getPositionInVehicle(v)` as `<B` without clamping it (862, 469). Test: the 2021 demo only shows 0, 1 and 2.
+- **Position**: the writer only sends a position when X or Z changed. A change in Y alone is not sent (522).
+
+## 7. VEHICLE_UPDATE (0x20) health and VEHICLE_DESTROYED (0x22)
+
+- **Vehicle health**: the spec gives no special values. The writer sends -1 for a wreck (negative damage, `HEALTH_WRECK`), -128 when damage is unavailable (`HEALTH_ERROR`) and 0 when damage exceeds 32767 (767-774, 343-344).
+- **Deployables**: the spec says nothing special about them. Deployable assets (`tow`, `hmg`, `antiair`, `mortar`) skip the normal destroy path (812-813). Their removal is always written as VEHICLE_DESTROYED with "killer known" = 0 and killer ID 0 (799-804).
+
+## 8. KILL (0x50) and CHAT (0x51)
+
+- **Kill**: the writer writes no message when either the victim or the attacker is missing (664-665). When the weapon object is missing, the weapon string is `?` (666-669). The spec does not mention the `?`.
+- **Chat channels 51-53**: the spec lists SERVERMESSAGE (51), SERVERTEAM1MESSAGE (52) and SERVERTEAM2MESSAGE (53). The writer defines them (1068-1070) but never writes them. The channels it writes are 0, `team << 4` for team chat, `team << 4` plus the squad ID for squad chat, and 48/49/50 for engine channel types 4/5/6 (1093-1108).
+- **Chat missing from public demos**: the spec says chat is "Sent when someone sends a chat message", but the public demo can leave it out. Server config decides whether all, team and squad chat go into the public file (1119-1128). The private file (`.p.PRdemo`, 1465, 1484) always gets them.
+
+## 9. DODLIST (0x01)
+
+```python
+# fmt: off
+out += struct.pack('<BBBB', DOD.team, not DOD.inverted, DOD.vehicles, len(DOD.points))
+# fmt: on
+```
+
+- **Team**: the spec allows (0, 1, 2) without saying what 0 means. In the decompiled server-side `realityzones.py` (game path `mods/pr/python/game/realityzones.py`), team 0 applies to both teams (lines 47 and 88 of that file).
+- **Inverted**: the spec says "Inverted (0,1)". The writer sends the negation, `not DOD.inverted` (331). In `realityzones.py` a non-inverted area is a combat area (allowed zone) and an inverted one is a DOD (lines 12-14 and 57-60 of that file). So the wire byte is 1 for a combat area and 0 for a DOD. The list covers every combat area, not only DODs: `getAllDODs()` returns `all_dods` (`realityzones.py` 233-234).
+- **DOD Type**: the spec says "Not (yet) used in PR". The writer sends `DOD.vehicles` (331). `realityzones.py` does use it to pick which vehicle and kit types a zone applies to (lines 43-44 and 316-325 of that file). The values are `LAND` 0, `SEA` 1, `PLANES` 2, `CHOPPERS` 3, `ALL` 4, `AERIAL` 5, `DEPLOYABLES` 6, `ANTIAIR` 7, `ANTITANK` 8 and `MINES` 9 (lines 480-490), with a default of 4 (line 266).
+- **Test**: in both demos the team 0 area has wire byte 1, the team 1 and team 2 areas have wire byte 0, and every type is 4.
+- **prdemos**: `Dod.inverted` holds the raw wire byte, so 1 means *not* inverted.
+
+## 10. Message types missing from the spec
+
+| Type | Writer name | Format | Records |
+|---|---|---|---|
+| 0x90 | `MESSAGETYPE_PROJECTILE_UPDATE` | uint16 id, int16 yaw, position (1361) | one or more (1349-1364) |
+| 0x91 | `MESSAGETYPE_PROJECTILE_ADD` | uint16 id, uint8 player id, uint8 type, string template, int16 yaw, position (1378) | one |
+| 0x92 | `MESSAGETYPE_PROJECTILE_REMOVE` | uint16 id (1354) | one |
+| 0x80 | `MESSAGETYPE_MARKER_ADD` | uint16 index, uint8 team, position, string (1323) | never written |
+| 0x81 | `MESSAGETYPE_MARKER_REMOVE` | uint16 index, native byte order (1334) | never written |
+| 0xFD | `MESSAGETYPE_ADMINERROR` | - (1426) | never written |
+| 0xFE | `MESSAGETYPE_ADMINMESSAGE` | - (1427) | never written |
+
+```python
+# fmt: off
+Output.writeToAll(Output.MESSAGETYPE_PROJECTILE_ADD, struct.pack('<HBB', cls.index, proj.player.index, type) + proj.templateName + '\x00' + struct.pack('<h', yaw) + positionToByteString(pos))
+# fmt: on
+```
+
+- **Projectile IDs**: wrap at 65535 and skip IDs still in use (1369-1370).
+- **Projectile type**: comes from `realityconstants.getProjectileType` (1373). It is not documented here.
+- **Projectile removal**: a projectile is removed when it becomes invalid or its Y position is exactly 0.0 (1352-1354).
+- **Never written**: `Markers.markAdd` and `Markers.markDel` are never registered as handlers (1309-1311). No other decompiled server module references them, the marker types or 0xFD/0xFE.
+- **prdemos**: parses 0x90-0x92. The other four types come out as `UnknownMessage`.
+
+## JS viewer note
+
+For users of the JS viewer (`realitytracker/js/parser.js`): it reads the TICK value with `getInt8` (parser.js line 97). The writer sends an unsigned byte capped at 255 (129-132), so any TICK over 127 counts backwards in the viewer's clock.

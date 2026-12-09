@@ -8,12 +8,14 @@ Analysis of the `pr-demo-analyzer` project (`demo_analyzer` package) for perform
 `demo_analyzer/serializers/fields.py:127-145`
 
 ```python
+# fmt: off
 while True:
     val = buffer.read(1)[0]
     if val == 0:
         break
     slist.append(chr(val))
 return ''.join(slist)
+# fmt: on
 ```
 
 A 100-char string = 100 Python function calls + 100 list appends + join. Should scan for null terminator in one C-level operation (`bytes.find(b'\x00')`).
@@ -22,11 +24,13 @@ A 100-char string = 100 Python function calls + 100 list appends + join. Should 
 `demo_analyzer/messages.py:237-265`
 
 ```python
+# fmt: off
 def type_to_serializer(msg_type):
     return {
         MessageTypes.SERVER_DETAILS: ServerDetails,
         # ... 20+ entries ...
     }[msg_type]
+# fmt: on
 ```
 
 63k messages = 63k dict allocations. Should be a module-level constant.
