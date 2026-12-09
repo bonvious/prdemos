@@ -19,6 +19,7 @@ class TeamSquad(NamedTuple):
 
     @classmethod
     def from_packed(cls, v: int) -> "TeamSquad":
+        """Decode the demo's packed byte: 128 and up is team 2, the low 7 bits are the squad."""
         return cls(team=2 if v >= 128 else 1, squad=v & 0x7F)
 
 
@@ -26,27 +27,29 @@ class TeamSquad(NamedTuple):
 
 @dataclass(slots=True)
 class MapInfo:
-    name: str
-    gamemode: str
-    layer: int
+    name: str       # e.g. "kashan_desert"
+    gamemode: str   # e.g. "gpm_cq"
+    layer: int      # e.g. 64, 128
 
 
 @dataclass(slots=True)
 class ServerDetails:
+    """First message in every demo."""
+
     version: int
-    demo_time_per_tick: float  # NOT the game tick rate (which is 0.04s, fixed).
+    demo_time_per_tick: float  # seconds per demo tick. NOT the game tick rate (which is 0.04s, fixed).
     ip_port: str
     server_name: str
     max_players: int
-    round_length: int
-    briefing_time: int
+    round_length: int          # seconds
+    briefing_time: int         # seconds
     map: MapInfo
-    blufor_team: str
-    opfor_team: str
-    start_time: int
-    tickets1: int
-    tickets2: int
-    map_size: float | None
+    blufor_team: str           # faction name
+    opfor_team: str            # faction name
+    start_time: int            # unix timestamp
+    tickets1: int              # blufor starting tickets
+    tickets2: int              # opfor starting tickets
+    map_size: float | None     # None in demos recorded before Oct 2018
 
 
 # 0x01 DodList
@@ -75,17 +78,19 @@ class DodList:
 
 @dataclass(slots=True)
 class PlayerVehicle:
-    id: int
-    seat_name: str | None = None
-    seat_number: int | None = None
+    id: int                         # vehicle id, -1 = exited vehicle
+    seat_name: str | None = None    # only if id >= 0
+    seat_number: int | None = None  # only if id >= 0
 
 
 @dataclass(slots=True)
 class PlayerUpdate:
+    """Only `id` is always set. Other fields are None unless they changed in this update."""
+
     id: int
-    team: int | None = None
-    squad: int | None = None
-    is_squad_leader: bool | None = None
+    team: int | None = None              # 1 or 2
+    squad: int | None = None             # 0 = unassigned/commander, 1-9 = squad
+    is_squad_leader: bool | None = None  # True = squad leader (or commander if squad=0)
     vehicle: PlayerVehicle | None = None
     health: int | None = None
     score: int | None = None
@@ -110,9 +115,9 @@ class PlayersUpdate:
 @dataclass(slots=True)
 class PlayerAdd:
     id: int
-    ign: str
-    hash: str
-    ip: str
+    ign: str    # in-game name
+    hash: str   # player hash
+    ip: str     # IP address
 
 
 @dataclass(slots=True)
@@ -131,6 +136,8 @@ class PlayerRemove:
 
 @dataclass(slots=True)
 class VehicleUpdate:
+    """Only `id` is always set. Other fields are None unless they changed in this update."""
+
     id: int
     team: int | None = None
     position: Position | None = None
@@ -148,7 +155,7 @@ class VehiclesUpdate:
 @dataclass(slots=True)
 class VehicleAdd:
     id: int
-    name: str
+    name: str   # vehicle template name
     max_health: int
 
 
@@ -163,7 +170,7 @@ class VehiclesAdd:
 class VehicleDestroyed:
     id: int
     is_killer_known: bool
-    killer: int
+    killer: int     # player id, only valid if is_killer_known
 
 
 # 0x30 FobAdd
@@ -205,7 +212,7 @@ class FlagUpdate:
 @dataclass(slots=True)
 class Flag:
     id: int
-    owner: int
+    owner: int      # team that owns the flag
     position: Position
     radius: int
 
@@ -219,16 +226,18 @@ class FlagList:
 
 @dataclass(slots=True)
 class Kill:
-    attacker: int
-    victim: int
-    weapon: str
+    """Doesn't mean the victim is dead-dead: they may only be wounded and get revived."""
+
+    attacker: int   # player id
+    victim: int     # player id
+    weapon: str     # weapon template name
 
 
 # 0x51 Chat
 
 @dataclass(slots=True)
 class Chat:
-    channel: int
+    channel: int    # chat channel
     player_id: int
     message: str
 
@@ -237,8 +246,8 @@ class Chat:
 
 @dataclass(slots=True)
 class Tickets:
-    team: int
-    tickets: int
+    team: int       # 1 or 2 (type byte 0x52 is team 1, 0x53 is team 2)
+    tickets: int    # current ticket count of that team
 
 
 # 0x60 RallyAdd
@@ -297,7 +306,7 @@ class CachesReveal:
 
 @dataclass(slots=True)
 class IntelChange:
-    intel_count: int
+    intel_count: int    # can be negative
 
 
 # 0x90 ProjUpdate
@@ -347,8 +356,8 @@ class ProjsRemove:
 
 @dataclass(slots=True)
 class Revive:
-    medic: int
-    patient: int
+    medic: int      # player id
+    patient: int    # player id
 
 
 # 0xA1 KitAllocated
@@ -390,22 +399,24 @@ class SLOrders:
 
 @dataclass(slots=True)
 class RoundEnd:
-    pass
+    """Empty message signaling round end."""
 
 
 # 0xF1 Ticks
 
 @dataclass(slots=True)
 class Ticks:
-    ticks: int
+    """Advances the clock. Every message after it and before the next Ticks belongs to the new tick."""
+
+    ticks: int      # how many ticks to advance the clock by
 
 
 # Unknown message (forward compatibility)
 
 @dataclass(slots=True)
 class UnknownMessage:
-    type_byte: int
-    payload: bytes
+    type_byte: int  # the type byte the parser has no parser for
+    payload: bytes  # raw message bytes after the type byte
 
 
 # Union of all message types

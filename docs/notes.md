@@ -1,5 +1,4 @@
 ### TODO
-- License (MIT/WTF?)
 - Reconsider imports structure
 - Investigate phantom ids
 - Confirm that rhib doesnt cost tickets

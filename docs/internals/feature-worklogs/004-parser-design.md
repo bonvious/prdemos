@@ -46,17 +46,17 @@ Two modules: `types.py` (public API) and `parser.py` (internal). No metaclass/se
 
 ### 1. Buffer class
 Wraps `bytes` with position tracking and `__slots__`. Methods:
-- `read(n)`, `read_uint8()`, `read_int8()`, `read_int16()`, `read_uint16()`, `read_int32()`, `read_float()`, `read_bool()` — struct.unpack_from at current position
-- `read_string()` — `bytes.index(b"\x00")` scan (C-level), decode ascii, advance past null
-- `read_position()` — 3x int16 → tuple
-- `remaining()` — bytes left
+- `read(n)`, `read_uint8()`, `read_int8()`, `read_int16()`, `read_uint16()`, `read_int32()`, `read_float()`, `read_bool()` - struct.unpack_from at current position
+- `read_string()` - `bytes.index(b"\x00")` scan (C-level), decode ascii, advance past null
+- `read_position()` - 3x int16 → tuple
+- `remaining()` - bytes left
 
 ### 2. Parser functions
 One plain function per message type returning typed dataclasses: `parse_kill(buf) -> Kill`, etc.
 
 Three patterns:
 - **Simple**: fixed fields read sequentially (KILL, REVIVE, TICKS, PLAYER_REMOVE, etc.)
-- **List**: repeat-until-buffer-empty with wrapper dataclass (PLAYER_ADD, VEHICLE_ADD, etc.) — e.g., `PlayersAdd(players=[PlayerAdd(...), ...])`
+- **List**: repeat-until-buffer-empty with wrapper dataclass (PLAYER_ADD, VEHICLE_ADD, etc.) - e.g., `PlayersAdd(players=[PlayerAdd(...), ...])`
 - **Flags-based**: read uint16/uint8 flags, conditionally read fields based on bits (PLAYER_UPDATE, VEHICLE_UPDATE)
 
 Special cases:
@@ -66,8 +66,8 @@ Special cases:
 
 ### 3. Message dispatch and file reading
 - Module-level dict: `MSG_PARSERS = {0x50: ("KILL", parse_kill), 0xA0: ("REVIVE", parse_revive), ...}`
-- `parse_messages(data: bytes)` — iterate length-prefixed messages, yield (type_byte, Buffer)
-- `read(path)` — zlib.decompress, call parse_messages, dispatch to parser, yield Message(type, data)
+- `parse_messages(data: bytes)` - iterate length-prefixed messages, yield (type_byte, Buffer)
+- `read(path)` - zlib.decompress, call parse_messages, dispatch to parser, yield Message(type, data)
 
 ## PLAYER_UPDATE flags (most complex message)
 
@@ -89,7 +89,7 @@ Flags uint16, then id uint8, then conditional fields:
 0x8000 kit_name    → string
 ```
 
-Note: 0x0080 (teamkills) is in demo_analyzer's flags enum but the protocol spec lists deaths at 0x0100 and skips 0x0080. Need to verify against real data — demo_analyzer may have it wrong or the protocol doc may be incomplete.
+Note: 0x0080 (teamkills) is in demo_analyzer's flags enum but the protocol spec lists deaths at 0x0100 and skips 0x0080. Need to verify against real data - demo_analyzer may have it wrong or the protocol doc may be incomplete.
 
 ## SERVER_DETAILS layout
 
@@ -116,38 +116,38 @@ Note: demo_analyzer wraps map fields in a nested "map" dict. We should match tha
 
 ## Progress
 
-- [x] Step 1: Buffer class — `__slots__`, struct.unpack_from, bytes.index for strings
-- [x] Step 2: Message framing — parse_messages yields (type_byte, Buffer)
-- [x] Step 3: Simple parsers — TICKS, ROUNDEND, KILL, REVIVE
-- [x] Step 4: More simple parsers — PLAYER_REMOVE, TICKETS, FLAG_UPDATE, INTEL_CHANGE, CHAT, KIT_ALLOCATED, RALLY_ADD/REMOVE, SQUAD_NAME
-- [x] Step 5: List parsers — PLAYER_ADD, VEHICLE_ADD, FOB_ADD/REMOVE, FLAG_LIST, CACHE_ADD/REMOVE/REVEAL, SL_ORDERS, DOD_LIST, VEHICLE_DESTROYED
+- [x] Step 1: Buffer class - `__slots__`, struct.unpack_from, bytes.index for strings
+- [x] Step 2: Message framing - parse_messages yields (type_byte, Buffer)
+- [x] Step 3: Simple parsers - TICKS, ROUNDEND, KILL, REVIVE
+- [x] Step 4: More simple parsers - PLAYER_REMOVE, TICKETS, FLAG_UPDATE, INTEL_CHANGE, CHAT, KIT_ALLOCATED, RALLY_ADD/REMOVE, SQUAD_NAME
+- [x] Step 5: List parsers - PLAYER_ADD, VEHICLE_ADD, FOB_ADD/REMOVE, FLAG_LIST, CACHE_ADD/REMOVE/REVEAL, SL_ORDERS, DOD_LIST, VEHICLE_DESTROYED
 - [x] Step 6: PLAYER_UPDATE (flags-based conditional fields)
 - [x] Step 7: VEHICLE_UPDATE (flags-based)
 - [x] Step 8: SERVER_DETAILS
 - [x] Step 9: Dispatch table + `read()` function replacing demo_analyzer
 - [x] Step 10: Wire into reader.py, run existing tests
-- [x] Step 11: Benchmark vs 37s baseline — **16x faster: 2.3s vs 37s**
+- [x] Step 11: Benchmark vs 37s baseline - **16x faster: 2.3s vs 37s**
 - [x] Step 12: Remove demo-analyzer dep from pyproject.toml
 
 ## Files
 
 ```
 src/prdemos/
-├── types.py        — all message dataclasses + Position (public API)
-├── parser.py       — Buffer, parse functions, MSG_PARSERS dispatch (internal)
-├── reader.py       — read(path) with zlib decompression
-└── game_state.py   — GameState using typed dataclasses
+├── types.py        - all message dataclasses + Position (public API)
+├── parser.py       - Buffer, parse functions, MSG_PARSERS dispatch (internal)
+├── reader.py       - read(path) with zlib decompression
+└── game_state.py   - GameState using typed dataclasses
 
 tests/
-├── test_parser.py  — 45 unit tests for parser functions
-├── test_reader.py  — 4 integration tests
-└── test_game_state.py — 8 tests for GameState
+├── test_parser.py  - 45 unit tests for parser functions
+├── test_reader.py  - 4 integration tests
+└── test_game_state.py - 8 tests for GameState
 ```
 
 ## Results
 
 **Before (demo_analyzer):** 37s for 63k messages (583 µs/msg)
-**After (native parser):** 2.6s for 63k messages (41 µs/msg) — **14x faster**
+**After (native parser):** 2.6s for 63k messages (41 µs/msg) - **14x faster**
 
 All 63102 messages now parsed including projectiles.
 
@@ -158,16 +158,16 @@ All 63102 messages now parsed including projectiles.
 ## Future optimizations
 
 ### Low-hanging fruit (pure Python)
-- Pre-compile struct formats with `struct.Struct()` — avoids format string parsing on every call
-- Avoid slice copy in `parse_messages` — pass offset to Buffer instead of `Buffer(msg_bytes[1:])`
+- Pre-compile struct formats with `struct.Struct()` - avoids format string parsing on every call
+- Avoid slice copy in `parse_messages` - pass offset to Buffer instead of `Buffer(msg_bytes[1:])`
 - Use `memoryview` instead of bytes slicing
 
 ### Medium effort
-- Batch struct unpacking — read multiple fields at once with `struct.unpack_from("<hBhh", ...)`
-- Message filtering — skip unwanted types without deserializing (just jump payload bytes)
+- Batch struct unpacking - read multiple fields at once with `struct.unpack_from("<hBhh", ...)`
+- Message filtering - skip unwanted types without deserializing (just jump payload bytes)
 
 ### High effort (native code)
-- PyO3/maturin Rust extension — could get to <100ms for the full file
+- PyO3/maturin Rust extension - could get to <100ms for the full file
 - Cython for hot paths (Buffer class, parse_player_update)
 
 ## Design decisions
@@ -182,8 +182,8 @@ class Position(NamedTuple):
 ```
 
 **Alternatives considered:**
-- `tuple[int, int, int]` — no named access, less readable
-- `@dataclass` — more memory, no tuple unpacking
+- `tuple[int, int, int]` - no named access, less readable
+- `@dataclass` - more memory, no tuple unpacking
 - NamedTuple chosen: named access (`pos.x`), tuple unpacking (`x, y, z = pos`), immutable, memory efficient
 
 ### List messages
@@ -195,8 +195,8 @@ class PlayerUpdates:
 ```
 
 **Alternatives considered:**
-- Yield individual items — loses "same tick" grouping
-- Yield bare `list[PlayerUpdate]` — no type distinction, awkward in union types
+- Yield individual items - loses "same tick" grouping
+- Yield bare `list[PlayerUpdate]` - no type distinction, awkward in union types
 
 ### Message type alias vs abstract base class
 Using a Union type alias for the `Message` type:
@@ -218,13 +218,13 @@ class Kill:
 Message = Kill | Revive | ...
 ```
 Pros:
-- Zero runtime overhead — just plain dataclasses, no inheritance chain
-- Simpler — no class hierarchy
+- Zero runtime overhead - just plain dataclasses, no inheritance chain
+- Simpler - no class hierarchy
 - Type checker enforces exhaustive matching in match/case
 
 Cons:
 - Can't do `isinstance(msg, Message)` at runtime (Union is not a class)
-- Closed set — consumers can't add new message types
+- Closed set - consumers can't add new message types
 
 **Option 2: Abstract base class**
 ```python
@@ -240,7 +240,7 @@ class Kill(Message):
 Pros:
 - Can do `isinstance(msg, Message)` to check if something is any message
 - Can add shared methods/properties to all messages (e.g., `to_bytes()`)
-- Extensible — consumers could subclass
+- Extensible - consumers could subclass
 
 Cons:
 - Slight memory overhead (inheritance in MRO)
@@ -253,15 +253,15 @@ Cons:
 
 ### go-prbf2/prdemo (Go)
 - Reflection-based parsing with struct tags for conditional fields
-- Streaming I/O with `io.SectionReader` — avoids full message buffering
-- Lazy deserialization — only parse fields present based on flags
+- Streaming I/O with `io.SectionReader` - avoids full message buffering
+- Lazy deserialization - only parse fields present based on flags
 - Nil pointers for absent optional fields
 - List messages yield wrapper structs with vectors inside (e.g., `PlayersUpdate{[]PlayerUpdate}`)
 
 ### lib-pr-demo (Rust)
 - Procedural macros (`DecodeMultiple`, `DecodeWithFlags`) for repetitive decode loops
-- Bincode with `SkipFixedArrayLength` — no length prefix overhead for vectors
+- Bincode with `SkipFixedArrayLength` - no length prefix overhead for vectors
 - `Cursor` for zero-copy reads from buffer
-- Message filtering — can skip unwanted types at reader level
+- Message filtering - can skip unwanted types at reader level
 - Only 5 of 33 message types fully implemented, but complete protocol spec
-- Same flag gaps (0x0080, 0x0400 unused) — confirms our protocol understanding
+- Same flag gaps (0x0080, 0x0400 unused) - confirms our protocol understanding
