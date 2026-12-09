@@ -115,37 +115,85 @@ Reasons, compared with nested entity nouns:
 - **Sub-parts keep their names**: `PlayerVehicle` stays as it is, instead of becoming `PlayerUpdate.Player.Vehicle`.
 - **The spec's wording matters less than it seems**: consumers rarely write entry class names, since they reach entries through fields like `m.players`. The protocol vocabulary they use is the message names, and this option gets those right.
 
-Given up: the spec's own word for entries, and 19 fewer top-level names.
+Given up: the spec's own word for entries, and a smaller top level. After the single-entry change below, 12 entry and sub-part classes stay at the top level that nesting would have hidden.
 
 | Type | Message now | Message after | Entry now | Entry after |
 |---|---|---|---|---|
+| 0x01 | `DodList` | `DodList` | `Dod` | `DodListRecord` |
 | 0x10 | `PlayersUpdate` | `PlayerUpdate` | `PlayerUpdate` | `PlayerUpdateRecord` |
 | 0x11 | `PlayersAdd` | `PlayerAdd` | `PlayerAdd` | `PlayerAddRecord` |
 | 0x20 | `VehiclesUpdate` | `VehicleUpdate` | `VehicleUpdate` | `VehicleUpdateRecord` |
-| 0x21 | `VehiclesAdd` | `VehicleAdd` | `VehicleAdd` | `VehicleAddRecord` |
-| 0x30 | `FobsAdd` | `FobAdd` | `FobAdd` | `FobAddRecord` |
-| 0x31 | `FobsRemove` | `FobRemove` | `FobRemove` | `FobRemoveRecord` |
-| 0x60 | `RalliesAdd` | `RallyAdd` | `RallyAdd` | `RallyAddRecord` |
+| 0x21 | `VehiclesAdd` | `VehicleAdd` | `VehicleAdd` | none, fields on the message |
+| 0x30 | `FobsAdd` | `FobAdd` | `FobAdd` | none, fields on the message |
+| 0x31 | `FobsRemove` | `FobRemove` | `FobRemove` | none, fields on the message |
+| 0x41 | `FlagList` | `FlagList` | `Flag` | `FlagListRecord` |
+| 0x60 | `RalliesAdd` | `RallyAdd` | `RallyAdd` | none, fields on the message |
 | 0x70 | `CachesAdd` | `CacheAdd` | `CacheAdd` | `CacheAddRecord` |
 | 0x72 | `CachesReveal` | `CacheReveal` | `CacheReveal` | `CacheRevealRecord` |
-| 0x90 | `ProjsUpdate` | `ProjUpdate` | `ProjUpdate` | `ProjUpdateRecord` |
-| 0x91 | `ProjsAdd` | `ProjAdd` | `ProjAdd` | `ProjAddRecord` |
-| 0x92 | `ProjsRemove` | `ProjRemove` | `ProjRemove` | `ProjRemoveRecord` |
-| 0xA2 | `SquadNames` | `SquadName` | `SquadName` | `SquadNameRecord` |
+| 0x90 | `ProjsUpdate` | `ProjectileUpdate` | `ProjUpdate` | `ProjectileUpdateRecord` |
+| 0x91 | `ProjsAdd` | `ProjectileAdd` | `ProjAdd` | none, fields on the message |
+| 0x92 | `ProjsRemove` | `ProjectileRemove` | `ProjRemove` | none, fields on the message |
+| 0xA2 | `SquadNames` | `SquadName` | `SquadName` | none, fields on the message |
+| 0xA3 | `SLOrders` | `SLOrders` | `SLOrder` | `SLOrdersRecord` |
 
-The table keeps `Proj*` and a list for RALLY_ADD and SQUAD_NAME. Both change if the related decisions below go the other way.
+`Flag`, `Dod` and `SLOrder` never collided with a message name, but follow the same rule so that every list entry is `<Message>Record`. Sub-parts that aren't list entries of a message keep their names: `DodPoint`, `MapInfo`, `PlayerVehicle`.
 
-## Open questions
+Projectile types take the writer's names `PROJECTILE_UPDATE/ADD/REMOVE` in full, since 0x90-0x92 are missing from the spec. **[known: protocol-discrepancies.md, section 10]** Long names cost little here: consumers write type names far less often than field names.
 
-- **Entries that already have their own names**: `Flag` (in `FlagList`), `Dod` (in `DodList`) and `SLOrder` (in `SLOrders`) don't collide with a message name. Rename them to `FlagListRecord`, `DodListRecord` and `SLOrdersRecord` for one consistent rule, or keep them?
+### Single-entry types
 
-## Related decisions
+Seven types hold exactly one entry in every demo file, so their fields sit directly on the message, with no list and no `Record` class: `RallyAdd(team_squad=..., position=...)`.
 
-These apply to every combination except plurals.
+| Type | Spec | Writer, demo file | 2021 demo |
+|---|---|---|---|
+| VEHICLE_ADD | one or more | one | 48 messages, all one |
+| FOB_ADD | one or more | one | 9, all one |
+| FOB_REMOVE | one or more | one | 2, all one |
+| RALLY_ADD | one | one | 5, all one |
+| SQUAD_NAME | one | one | 32, all one |
+| PROJECTILE_ADD | not in spec | one | 488, all one |
+| PROJECTILE_REMOVE | not in spec | one | 483, all one |
 
-- **Single-entry types**: the spec defines RALLY_ADD and SQUAD_NAME as holding exactly one entry. Their fields could sit directly on the message with no list. Today prdemos loops over them. **[known: protocol-discrepancies.md, section 3]**
-- **Projectile names**: 0x90-0x92 are missing from the spec. The writer calls them `PROJECTILE_UPDATE/ADD/REMOVE`, prdemos shortens to `Proj*`. **[known: protocol-discrepancies.md, section 10]**
-- **Tickets**: the protocol has two message types, 0x52 and 0x53, one per team. prdemos parses both into one `Tickets` class (`parse_tickets_team1` and `parse_tickets_team2`). **[known: from the code]**
+**[known: protocol-discrepancies.md, sections 2 and 3; tested: counts from the 2021 demo, as recorded there]**
+
+VEHICLE_ADD, FOB_ADD and FOB_REMOVE follow the writer, not the spec. The spec allows "one or more", but the writer puts one entry in each. Multi-entry messages come only from the bulk `sendAll` methods, which never reach a demo file. If the writer is changed to follow the spec and batches these, the shape chosen now decides whether upgrading prdemos breaks consumers:
+
+- **Shape follows the spec**: these three keep a list (`VehicleAdd(vehicles=[VehicleAddRecord(...)])`). A batching writer breaks nothing and every frame stays one object. Today's files give one-item lists.
+- **Shape follows the writer**: fields sit directly on the message, and a batched frame is split into one message per entry for good. Consumer code survives a batching writer, but "one frame, one object" gets a documented exception for these three types.
+
+Decided: shape follows the writer. The writer is what produces demo files, and prdemos already follows it wherever it and the spec disagree (protocol-discrepancies.md). Before publishing prdemos, confirm with the PR devs that the writer won't start batching these types. If it will, switching to the spec's shape before the first release costs no consumers.
+
+Fallback: entries carry no count or separator, and the frame length fixes where the body ends. If bytes remain after one entry, the parser reads the next entry and yields it as a separate message of the same type, so a body with three entries yields three messages. Neither the spec nor the writer produces this in demo files. It is a best-effort fallback with no guarantee: it assumes the extra bytes are well-formed entries, which nothing confirms, and consumers shouldn't rely on it. It is the one case where a frame yields more than one object, so message counts can exceed frame counts, and `read(limit=n)` can stop between messages split from one frame.
+
+### Tickets
+
+The protocol has two message types with the same layout, 0x52 TICKETS_TEAM1 and 0x53 TICKETS_TEAM2, one per team. Each body is one int16 ticket count. **[known: from the code; protocol-discrepancies.md]** Today prdemos parses both into one `Tickets(team, tickets)` class.
+
+Decided: three classes. Each type byte gets its own class with its protocol name, and a shared base lets consumers match both at once.
+
+```python
+@dataclass(slots=True)
+class Tickets:
+    team: ClassVar[int]
+    tickets: int
+
+
+@dataclass(slots=True)
+class TicketsTeam1(Tickets):
+    team: ClassVar[int] = 1
+
+
+@dataclass(slots=True)
+class TicketsTeam2(Tickets):
+    team: ClassVar[int] = 2
+```
+
+- The parser yields `TicketsTeam1` for 0x52 and `TicketsTeam2` for 0x53.
+- `case prdemos.Tickets(team=t, tickets=n):` matches both, because a class pattern matches subclasses, and `team` works as a keyword in the pattern although it is a class constant. `case prdemos.TicketsTeam1(tickets=n):` matches team 1 only. **[tested: on Python 3.14 with slots dataclasses]**
+- `team` is not stored on instances: the repr is `TicketsTeam1(tickets=200)`, and a team 1 count never equals a team 2 count.
+- `Tickets` is a base for matching only and is never yielded. Built directly it has no `team`, so the docs say not to.
+
+This keeps the protocol's types and adds a usable view on top, the same way prdemos decodes packed bytes into `TeamSquad`.
 
 ## Costs
 
