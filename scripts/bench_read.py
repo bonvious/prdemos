@@ -23,7 +23,7 @@ for i in range(RUNS):
     elapsed = time.perf_counter() - start
     times.append(elapsed)
     msg_count = count
-    print(f"Run {i+1}: {elapsed:.3f}s ({count} messages)")
+    print(f"Run {i + 1}: {elapsed:.3f}s ({count} messages)")
 
 avg = sum(times) / len(times)
 best = min(times)

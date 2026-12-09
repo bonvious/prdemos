@@ -2,11 +2,11 @@
 
 # Prefix -> ticket cost (checked in order)
 TICKET_COST_PATTERNS = [
-    ("_ahe_", 10),   # attack helicopters
-    ("_the_", 5),    # transport helicopters
-    ("_apc_", 5),    # APCs
-    ("_trk_", 2),    # trucks
-    ("_rib_", 0),    # boats
+    ("_ahe_", 10),  # attack helicopters
+    ("_the_", 5),  # transport helicopters
+    ("_apc_", 5),  # APCs
+    ("_trk_", 2),  # trucks
+    ("_rib_", 0),  # boats
     ("deployable_", 0),
     ("static_", 0),
 ]

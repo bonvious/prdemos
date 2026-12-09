@@ -14,7 +14,7 @@ class Position(NamedTuple):
 
 
 class TeamSquad(NamedTuple):
-    team: int   # 1 or 2
+    team: int  # 1 or 2
     squad: int  # squad number within team
 
     @classmethod
@@ -25,11 +25,12 @@ class TeamSquad(NamedTuple):
 
 # 0x00 ServerDetails
 
+
 @dataclass(slots=True)
 class MapInfo:
-    name: str       # e.g. "kashan_desert"
-    gamemode: str   # e.g. "gpm_cq"
-    layer: int      # e.g. 64, 128
+    name: str  # e.g. "kashan_desert"
+    gamemode: str  # e.g. "gpm_cq"
+    layer: int  # e.g. 64, 128
 
 
 @dataclass(slots=True)
@@ -37,22 +38,25 @@ class ServerDetails:
     """First message in every demo."""
 
     version: int
-    demo_time_per_tick: float  # seconds per demo tick. NOT the game tick rate (which is 0.04s, fixed).
+    demo_time_per_tick: (
+        float  # seconds per demo tick. NOT the game tick rate (which is 0.04s, fixed).
+    )
     ip_port: str
     server_name: str
     max_players: int
-    round_length: int          # seconds
-    briefing_time: int         # seconds
+    round_length: int  # seconds
+    briefing_time: int  # seconds
     map: MapInfo
-    blufor_team: str           # faction name
-    opfor_team: str            # faction name
-    start_time: int            # unix timestamp
-    tickets1: int              # blufor starting tickets
-    tickets2: int              # opfor starting tickets
-    map_size: float | None     # None in demos recorded before Oct 2018
+    blufor_team: str  # faction name
+    opfor_team: str  # faction name
+    start_time: int  # unix timestamp
+    tickets1: int  # blufor starting tickets
+    tickets2: int  # opfor starting tickets
+    map_size: float | None  # None in demos recorded before Oct 2018
 
 
 # 0x01 DodList
+
 
 @dataclass(slots=True)
 class DodPoint:
@@ -76,10 +80,11 @@ class DodList:
 
 # 0x10 PlayerUpdate
 
+
 @dataclass(slots=True)
 class PlayerVehicle:
-    id: int                         # vehicle id, -1 = exited vehicle
-    seat_name: str | None = None    # only if id >= 0
+    id: int  # vehicle id, -1 = exited vehicle
+    seat_name: str | None = None  # only if id >= 0
     seat_number: int | None = None  # only if id >= 0
 
 
@@ -88,8 +93,8 @@ class PlayerUpdate:
     """Only `id` is always set. Other fields are None unless they changed in this update."""
 
     id: int
-    team: int | None = None              # 1 or 2
-    squad: int | None = None             # 0 = unassigned/commander, 1-9 = squad
+    team: int | None = None  # 1 or 2
+    squad: int | None = None  # 0 = unassigned/commander, 1-9 = squad
     is_squad_leader: bool | None = None  # True = squad leader (or commander if squad=0)
     vehicle: PlayerVehicle | None = None
     health: int | None = None
@@ -112,12 +117,13 @@ class PlayersUpdate:
 
 # 0x11 PlayerAdd
 
+
 @dataclass(slots=True)
 class PlayerAdd:
     id: int
-    ign: str    # in-game name
-    hash: str   # player hash
-    ip: str     # IP address
+    ign: str  # in-game name
+    hash: str  # player hash
+    ip: str  # IP address
 
 
 @dataclass(slots=True)
@@ -127,12 +133,14 @@ class PlayersAdd:
 
 # 0x12 PlayerRemove
 
+
 @dataclass(slots=True)
 class PlayerRemove:
     id: int
 
 
 # 0x20 VehicleUpdate
+
 
 @dataclass(slots=True)
 class VehicleUpdate:
@@ -152,10 +160,11 @@ class VehiclesUpdate:
 
 # 0x21 VehicleAdd
 
+
 @dataclass(slots=True)
 class VehicleAdd:
     id: int
-    name: str   # vehicle template name
+    name: str  # vehicle template name
     max_health: int
 
 
@@ -166,14 +175,16 @@ class VehiclesAdd:
 
 # 0x22 VehicleDestroyed
 
+
 @dataclass(slots=True)
 class VehicleDestroyed:
     id: int
     is_killer_known: bool
-    killer: int     # player id, only valid if is_killer_known
+    killer: int  # player id, only valid if is_killer_known
 
 
 # 0x30 FobAdd
+
 
 @dataclass(slots=True)
 class FobAdd:
@@ -189,6 +200,7 @@ class FobsAdd:
 
 # 0x31 FobRemove
 
+
 @dataclass(slots=True)
 class FobRemove:
     id: int
@@ -201,6 +213,7 @@ class FobsRemove:
 
 # 0x40 FlagUpdate
 
+
 @dataclass(slots=True)
 class FlagUpdate:
     id: int
@@ -209,10 +222,11 @@ class FlagUpdate:
 
 # 0x41 FlagList
 
+
 @dataclass(slots=True)
 class Flag:
     id: int
-    owner: int      # team that owns the flag
+    owner: int  # team that owns the flag
     position: Position
     radius: int
 
@@ -224,33 +238,37 @@ class FlagList:
 
 # 0x50 Kill
 
+
 @dataclass(slots=True)
 class Kill:
     """Actually a down, not necessarily a dead-dead finish."""
 
-    attacker: int   # player id
-    victim: int     # player id
-    weapon: str     # weapon template name
+    attacker: int  # player id
+    victim: int  # player id
+    weapon: str  # weapon template name
 
 
 # 0x51 Chat
 
+
 @dataclass(slots=True)
 class Chat:
-    channel: int    # chat channel
+    channel: int  # chat channel
     player_id: int
     message: str
 
 
 # 0x52/0x53 Tickets
 
+
 @dataclass(slots=True)
 class Tickets:
-    team: int       # 1 or 2 (type byte 0x52 is team 1, 0x53 is team 2)
-    tickets: int    # current ticket count of that team
+    team: int  # 1 or 2 (type byte 0x52 is team 1, 0x53 is team 2)
+    tickets: int  # current ticket count of that team
 
 
 # 0x60 RallyAdd
+
 
 @dataclass(slots=True)
 class RallyAdd:
@@ -265,12 +283,14 @@ class RalliesAdd:
 
 # 0x61 RallyRemove
 
+
 @dataclass(slots=True)
 class RallyRemove:
     team_squad: TeamSquad
 
 
 # 0x70 CacheAdd
+
 
 @dataclass(slots=True)
 class CacheAdd:
@@ -285,12 +305,14 @@ class CachesAdd:
 
 # 0x71 CacheRemove
 
+
 @dataclass(slots=True)
 class CacheRemove:
     id: int
 
 
 # 0x72 CacheReveal
+
 
 @dataclass(slots=True)
 class CacheReveal:
@@ -304,12 +326,14 @@ class CachesReveal:
 
 # 0x73 IntelChange
 
+
 @dataclass(slots=True)
 class IntelChange:
-    intel_count: int    # can be negative
+    intel_count: int  # can be negative
 
 
 # 0x90 ProjUpdate
+
 
 @dataclass(slots=True)
 class ProjUpdate:
@@ -324,6 +348,7 @@ class ProjsUpdate:
 
 
 # 0x91 ProjAdd
+
 
 @dataclass(slots=True)
 class ProjAdd:
@@ -342,6 +367,7 @@ class ProjsAdd:
 
 # 0x92 ProjRemove
 
+
 @dataclass(slots=True)
 class ProjRemove:
     id: int
@@ -354,13 +380,15 @@ class ProjsRemove:
 
 # 0xA0 Revive
 
+
 @dataclass(slots=True)
 class Revive:
-    medic: int      # player id
-    patient: int    # player id
+    medic: int  # player id
+    patient: int  # player id
 
 
 # 0xA1 KitAllocated
+
 
 @dataclass(slots=True)
 class KitAllocated:
@@ -369,6 +397,7 @@ class KitAllocated:
 
 
 # 0xA2 SquadName
+
 
 @dataclass(slots=True)
 class SquadName:
@@ -382,6 +411,7 @@ class SquadNames:
 
 
 # 0xA3 SLOrders
+
 
 @dataclass(slots=True)
 class SLOrder:
@@ -397,6 +427,7 @@ class SLOrders:
 
 # 0xF0 RoundEnd
 
+
 @dataclass(slots=True)
 class RoundEnd:
     """Empty message signaling round end."""
@@ -404,14 +435,16 @@ class RoundEnd:
 
 # 0xF1 Ticks
 
+
 @dataclass(slots=True)
 class Ticks:
     """Advances the clock. Every message after it and before the next Ticks belongs to the new tick."""
 
-    ticks: int      # how many ticks to advance the clock by
+    ticks: int  # how many ticks to advance the clock by
 
 
 # Unknown message (forward compatibility)
+
 
 @dataclass(slots=True)
 class UnknownMessage:
@@ -421,16 +454,35 @@ class UnknownMessage:
 
 # Union of all message types
 Message = (
-    ServerDetails | DodList |
-    PlayersUpdate | PlayersAdd | PlayerRemove |
-    VehiclesUpdate | VehiclesAdd | VehicleDestroyed |
-    FobsAdd | FobsRemove |
-    FlagUpdate | FlagList |
-    Kill | Chat | Tickets |
-    RalliesAdd | RallyRemove |
-    CachesAdd | CacheRemove | CachesReveal | IntelChange |
-    ProjsUpdate | ProjsAdd | ProjsRemove |
-    Revive | KitAllocated | SquadNames | SLOrders |
-    RoundEnd | Ticks |
-    UnknownMessage
+    ServerDetails
+    | DodList
+    | PlayersUpdate
+    | PlayersAdd
+    | PlayerRemove
+    | VehiclesUpdate
+    | VehiclesAdd
+    | VehicleDestroyed
+    | FobsAdd
+    | FobsRemove
+    | FlagUpdate
+    | FlagList
+    | Kill
+    | Chat
+    | Tickets
+    | RalliesAdd
+    | RallyRemove
+    | CachesAdd
+    | CacheRemove
+    | CachesReveal
+    | IntelChange
+    | ProjsUpdate
+    | ProjsAdd
+    | ProjsRemove
+    | Revive
+    | KitAllocated
+    | SquadNames
+    | SLOrders
+    | RoundEnd
+    | Ticks
+    | UnknownMessage
 )

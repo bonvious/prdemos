@@ -25,29 +25,40 @@ from prdemos.messages import Message, Position
 # Flat message imports for convenience (all also available via messages.Kill etc)
 from prdemos.messages import (
     # 0x00
-    ServerDetails, MapInfo,
+    ServerDetails,
+    MapInfo,
     # 0x01
-    DodPoint, Dod, DodList,
+    DodPoint,
+    Dod,
+    DodList,
     # 0x10
-    PlayerUpdate, PlayersUpdate, PlayerVehicle,
+    PlayerUpdate,
+    PlayersUpdate,
+    PlayerVehicle,
     # 0x11
-    PlayerAdd, PlayersAdd,
+    PlayerAdd,
+    PlayersAdd,
     # 0x12
     PlayerRemove,
     # 0x20
-    VehicleUpdate, VehiclesUpdate,
+    VehicleUpdate,
+    VehiclesUpdate,
     # 0x21
-    VehicleAdd, VehiclesAdd,
+    VehicleAdd,
+    VehiclesAdd,
     # 0x22
     VehicleDestroyed,
     # 0x30
-    FobAdd, FobsAdd,
+    FobAdd,
+    FobsAdd,
     # 0x31
-    FobRemove, FobsRemove,
+    FobRemove,
+    FobsRemove,
     # 0x40
     FlagUpdate,
     # 0x41
-    Flag, FlagList,
+    Flag,
+    FlagList,
     # 0x50
     Kill,
     # 0x51
@@ -55,31 +66,40 @@ from prdemos.messages import (
     # 0x52/0x53
     Tickets,
     # 0x60
-    RallyAdd, RalliesAdd,
+    RallyAdd,
+    RalliesAdd,
     # 0x61
     RallyRemove,
     # 0x70
-    CacheAdd, CachesAdd,
+    CacheAdd,
+    CachesAdd,
     # 0x71
     CacheRemove,
     # 0x72
-    CacheReveal, CachesReveal,
+    CacheReveal,
+    CachesReveal,
     # 0x73
     IntelChange,
     # 0x90
-    ProjUpdate, ProjsUpdate,
+    ProjUpdate,
+    ProjsUpdate,
     # 0x91
-    ProjAdd, ProjsAdd,
+    ProjAdd,
+    ProjsAdd,
     # 0x92
-    ProjRemove, ProjsRemove,
+    ProjRemove,
+    ProjsRemove,
     # 0xA0
     Revive,
     # 0xA1
     KitAllocated,
     # 0xA2
-    SquadName, SquadNames, TeamSquad,
+    SquadName,
+    SquadNames,
+    TeamSquad,
     # 0xA3
-    SLOrder, SLOrders,
+    SLOrder,
+    SLOrders,
     # 0xF0
     RoundEnd,
     # 0xF1

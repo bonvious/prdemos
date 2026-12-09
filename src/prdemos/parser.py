@@ -7,31 +7,43 @@ import struct
 from typing import Iterator
 
 from prdemos.messages import (
-    Position, TeamSquad,
+    Position,
+    TeamSquad,
     # 0x00
-    MapInfo, ServerDetails,
+    MapInfo,
+    ServerDetails,
     # 0x01
-    DodPoint, Dod, DodList,
+    DodPoint,
+    Dod,
+    DodList,
     # 0x10
-    PlayerVehicle, PlayerUpdate, PlayersUpdate,
+    PlayerVehicle,
+    PlayerUpdate,
+    PlayersUpdate,
     # 0x11
-    PlayerAdd, PlayersAdd,
+    PlayerAdd,
+    PlayersAdd,
     # 0x12
     PlayerRemove,
     # 0x20
-    VehicleUpdate, VehiclesUpdate,
+    VehicleUpdate,
+    VehiclesUpdate,
     # 0x21
-    VehicleAdd, VehiclesAdd,
+    VehicleAdd,
+    VehiclesAdd,
     # 0x22
     VehicleDestroyed,
     # 0x30
-    FobAdd, FobsAdd,
+    FobAdd,
+    FobsAdd,
     # 0x31
-    FobRemove, FobsRemove,
+    FobRemove,
+    FobsRemove,
     # 0x40
     FlagUpdate,
     # 0x41
-    Flag, FlagList,
+    Flag,
+    FlagList,
     # 0x50
     Kill,
     # 0x51
@@ -39,37 +51,46 @@ from prdemos.messages import (
     # 0x52/0x53
     Tickets,
     # 0x60
-    RallyAdd, RalliesAdd,
+    RallyAdd,
+    RalliesAdd,
     # 0x61
     RallyRemove,
     # 0x70
-    CacheAdd, CachesAdd,
+    CacheAdd,
+    CachesAdd,
     # 0x71
     CacheRemove,
     # 0x72
-    CacheReveal, CachesReveal,
+    CacheReveal,
+    CachesReveal,
     # 0x73
     IntelChange,
     # 0x90
-    ProjUpdate, ProjsUpdate,
+    ProjUpdate,
+    ProjsUpdate,
     # 0x91
-    ProjAdd, ProjsAdd,
+    ProjAdd,
+    ProjsAdd,
     # 0x92
-    ProjRemove, ProjsRemove,
+    ProjRemove,
+    ProjsRemove,
     # 0xA0
     Revive,
     # 0xA1
     KitAllocated,
     # 0xA2
-    SquadName, SquadNames,
+    SquadName,
+    SquadNames,
     # 0xA3
-    SLOrder, SLOrders,
+    SLOrder,
+    SLOrders,
     # 0xF0
     RoundEnd,
     # 0xF1
     Ticks,
     # Other
-    UnknownMessage, Message,
+    UnknownMessage,
+    Message,
 )
 
 
@@ -84,7 +105,7 @@ class Buffer:
 
     def read(self, n: int) -> bytes:
         end = self._pos + n
-        result = self._data[self._pos:end]
+        result = self._data[self._pos : end]
         self._pos = end
         return result
 
@@ -125,7 +146,7 @@ class Buffer:
 
     def read_string(self) -> str:
         end = self._data.index(b"\x00", self._pos)
-        result = self._data[self._pos:end].decode("latin-1")
+        result = self._data[self._pos : end].decode("latin-1")
         self._pos = end + 1
         return result
 
@@ -140,6 +161,7 @@ class Buffer:
 
 
 # 0x00 ServerDetails
+
 
 def parse_server_details(buf: Buffer) -> ServerDetails:
     return ServerDetails(
@@ -167,6 +189,7 @@ def parse_server_details(buf: Buffer) -> ServerDetails:
 
 # 0x01 DodList
 
+
 def parse_dod_list(buf: Buffer) -> DodList:
     dods = []
     while buf.remaining() > 0:
@@ -182,6 +205,7 @@ def parse_dod_list(buf: Buffer) -> DodList:
 
 
 # 0x10 PlayerUpdate
+
 
 def parse_player_update(buf: Buffer) -> PlayersUpdate:
     players = []
@@ -236,25 +260,30 @@ def parse_player_update(buf: Buffer) -> PlayersUpdate:
 
 # 0x11 PlayerAdd
 
+
 def parse_player_add(buf: Buffer) -> PlayersAdd:
     players = []
     while buf.remaining() > 0:
-        players.append(PlayerAdd(
-            id=buf.read_uint8(),
-            ign=buf.read_string(),
-            hash=buf.read_string(),
-            ip=buf.read_string(),
-        ))
+        players.append(
+            PlayerAdd(
+                id=buf.read_uint8(),
+                ign=buf.read_string(),
+                hash=buf.read_string(),
+                ip=buf.read_string(),
+            )
+        )
     return PlayersAdd(players)
 
 
 # 0x12 PlayerRemove
+
 
 def parse_player_remove(buf: Buffer) -> PlayerRemove:
     return PlayerRemove(buf.read_uint8())
 
 
 # 0x20 VehicleUpdate
+
 
 def parse_vehicle_update(buf: Buffer) -> VehiclesUpdate:
     vehicles = []
@@ -278,18 +307,22 @@ def parse_vehicle_update(buf: Buffer) -> VehiclesUpdate:
 
 # 0x21 VehicleAdd
 
+
 def parse_vehicle_add(buf: Buffer) -> VehiclesAdd:
     vehicles = []
     while buf.remaining() > 0:
-        vehicles.append(VehicleAdd(
-            id=buf.read_int16(),
-            name=buf.read_string(),
-            max_health=buf.read_uint16(),
-        ))
+        vehicles.append(
+            VehicleAdd(
+                id=buf.read_int16(),
+                name=buf.read_string(),
+                max_health=buf.read_uint16(),
+            )
+        )
     return VehiclesAdd(vehicles)
 
 
 # 0x22 VehicleDestroyed
+
 
 def parse_vehicle_destroyed(buf: Buffer) -> VehicleDestroyed:
     return VehicleDestroyed(
@@ -301,18 +334,22 @@ def parse_vehicle_destroyed(buf: Buffer) -> VehicleDestroyed:
 
 # 0x30 FobAdd
 
+
 def parse_fob_add(buf: Buffer) -> FobsAdd:
     fobs = []
     while buf.remaining() > 0:
-        fobs.append(FobAdd(
-            id=buf.read_int32(),
-            team=buf.read_int8(),
-            position=buf.read_position(),
-        ))
+        fobs.append(
+            FobAdd(
+                id=buf.read_int32(),
+                team=buf.read_int8(),
+                position=buf.read_position(),
+            )
+        )
     return FobsAdd(fobs)
 
 
 # 0x31 FobRemove
+
 
 def parse_fob_remove(buf: Buffer) -> FobsRemove:
     fobs = []
@@ -323,25 +360,30 @@ def parse_fob_remove(buf: Buffer) -> FobsRemove:
 
 # 0x40 FlagUpdate
 
+
 def parse_flag_update(buf: Buffer) -> FlagUpdate:
     return FlagUpdate(buf.read_int16(), buf.read_uint8())
 
 
 # 0x41 FlagList
 
+
 def parse_flag_list(buf: Buffer) -> FlagList:
     flags = []
     while buf.remaining() > 0:
-        flags.append(Flag(
-            id=buf.read_int16(),
-            owner=buf.read_uint8(),
-            position=buf.read_position(),
-            radius=buf.read_uint16(),
-        ))
+        flags.append(
+            Flag(
+                id=buf.read_int16(),
+                owner=buf.read_uint8(),
+                position=buf.read_position(),
+                radius=buf.read_uint16(),
+            )
+        )
     return FlagList(flags)
 
 
 # 0x50 Kill
+
 
 def parse_kill(buf: Buffer) -> Kill:
     return Kill(buf.read_uint8(), buf.read_uint8(), buf.read_string())
@@ -349,11 +391,13 @@ def parse_kill(buf: Buffer) -> Kill:
 
 # 0x51 Chat
 
+
 def parse_chat(buf: Buffer) -> Chat:
     return Chat(buf.read_uint8(), buf.read_uint8(), buf.read_string())
 
 
 # 0x52/0x53 Tickets
+
 
 def parse_tickets_team1(buf: Buffer) -> Tickets:
     return Tickets(1, buf.read_int16())
@@ -365,14 +409,18 @@ def parse_tickets_team2(buf: Buffer) -> Tickets:
 
 # 0x60 RallyAdd
 
+
 def parse_rally_add(buf: Buffer) -> RalliesAdd:
     rallies = []
     while buf.remaining() > 0:
-        rallies.append(RallyAdd(TeamSquad.from_packed(buf.read_uint8()), buf.read_position()))
+        rallies.append(
+            RallyAdd(TeamSquad.from_packed(buf.read_uint8()), buf.read_position())
+        )
     return RalliesAdd(rallies)
 
 
 # 0x61 RallyRemove
+
 
 def parse_rally_remove(buf: Buffer) -> RallyRemove:
     return RallyRemove(TeamSquad.from_packed(buf.read_uint8()))
@@ -380,23 +428,28 @@ def parse_rally_remove(buf: Buffer) -> RallyRemove:
 
 # 0x70 CacheAdd
 
+
 def parse_cache_add(buf: Buffer) -> CachesAdd:
     caches = []
     while buf.remaining() > 0:
-        caches.append(CacheAdd(
-            id=buf.read_uint8(),
-            position=buf.read_position(),
-        ))
+        caches.append(
+            CacheAdd(
+                id=buf.read_uint8(),
+                position=buf.read_position(),
+            )
+        )
     return CachesAdd(caches)
 
 
 # 0x71 CacheRemove
+
 
 def parse_cache_remove(buf: Buffer) -> CacheRemove:
     return CacheRemove(buf.read_uint8())
 
 
 # 0x72 CacheReveal
+
 
 def parse_cache_reveal(buf: Buffer) -> CachesReveal:
     caches = []
@@ -407,21 +460,25 @@ def parse_cache_reveal(buf: Buffer) -> CachesReveal:
 
 # 0x73 IntelChange
 
+
 def parse_intel_change(buf: Buffer) -> IntelChange:
     return IntelChange(buf.read_int8())
 
 
 # 0x90 ProjUpdate
 
+
 def parse_proj_update(buf: Buffer) -> ProjsUpdate:
     projs = []
     try:
         while buf.remaining() > 0:
-            projs.append(ProjUpdate(
-                id=buf.read_uint16(),
-                rotation=buf.read_int16(),
-                position=buf.read_position(),
-            ))
+            projs.append(
+                ProjUpdate(
+                    id=buf.read_uint16(),
+                    rotation=buf.read_int16(),
+                    position=buf.read_position(),
+                )
+            )
     except (struct.error, IndexError):
         pass
     return ProjsUpdate(projs)
@@ -429,24 +486,28 @@ def parse_proj_update(buf: Buffer) -> ProjsUpdate:
 
 # 0x91 ProjAdd
 
+
 def parse_proj_add(buf: Buffer) -> ProjsAdd:
     projs = []
     try:
         while buf.remaining() > 0:
-            projs.append(ProjAdd(
-                id=buf.read_uint16(),
-                player_id=buf.read_uint8(),
-                type=buf.read_uint8(),
-                template_name=buf.read_string(),
-                rotation=buf.read_int16(),
-                position=buf.read_position(),
-            ))
+            projs.append(
+                ProjAdd(
+                    id=buf.read_uint16(),
+                    player_id=buf.read_uint8(),
+                    type=buf.read_uint8(),
+                    template_name=buf.read_string(),
+                    rotation=buf.read_int16(),
+                    position=buf.read_position(),
+                )
+            )
     except (struct.error, IndexError, ValueError):
         pass
     return ProjsAdd(projs)
 
 
 # 0x92 ProjRemove
+
 
 def parse_proj_remove(buf: Buffer) -> ProjsRemove:
     projs = []
@@ -457,11 +518,13 @@ def parse_proj_remove(buf: Buffer) -> ProjsRemove:
 
 # 0xA0 Revive
 
+
 def parse_revive(buf: Buffer) -> Revive:
     return Revive(buf.read_uint8(), buf.read_uint8())
 
 
 # 0xA1 KitAllocated
+
 
 def parse_kit_allocated(buf: Buffer) -> KitAllocated:
     return KitAllocated(buf.read_uint8(), buf.read_string())
@@ -469,33 +532,41 @@ def parse_kit_allocated(buf: Buffer) -> KitAllocated:
 
 # 0xA2 SquadName
 
+
 def parse_squad_names(buf: Buffer) -> SquadNames:
     names = []
     while buf.remaining() > 0:
-        names.append(SquadName(TeamSquad.from_packed(buf.read_uint8()), buf.read_string()))
+        names.append(
+            SquadName(TeamSquad.from_packed(buf.read_uint8()), buf.read_string())
+        )
     return SquadNames(names)
 
 
 # 0xA3 SLOrders
 
+
 def parse_sl_orders(buf: Buffer) -> SLOrders:
     orders = []
     while buf.remaining() > 0:
-        orders.append(SLOrder(
-            team_squad=TeamSquad.from_packed(buf.read_uint8()),
-            order_type=buf.read_uint8(),
-            position=buf.read_position(),
-        ))
+        orders.append(
+            SLOrder(
+                team_squad=TeamSquad.from_packed(buf.read_uint8()),
+                order_type=buf.read_uint8(),
+                position=buf.read_position(),
+            )
+        )
     return SLOrders(orders)
 
 
 # 0xF0 RoundEnd
+
 
 def parse_roundend(_buf: Buffer) -> RoundEnd:
     return RoundEnd()
 
 
 # 0xF1 Ticks
+
 
 def parse_ticks(buf: Buffer) -> Ticks:
     return Ticks(buf.read_uint8())

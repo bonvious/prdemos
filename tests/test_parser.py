@@ -7,26 +7,86 @@ from pathlib import Path
 from prdemos.messages import (
     Position,
     # Combat
-    Kill, Revive, Chat,
+    Kill,
+    Revive,
+    Chat,
     # Players
-    PlayerAdd, PlayersAdd, PlayerRemove, PlayerUpdate, PlayersUpdate, PlayerVehicle, KitAllocated,
+    PlayerAdd,
+    PlayersAdd,
+    PlayerRemove,
+    PlayerUpdate,
+    PlayersUpdate,
+    PlayerVehicle,
+    KitAllocated,
     # Vehicles
-    VehicleAdd, VehiclesAdd, VehicleUpdate, VehiclesUpdate, VehicleDestroyed,
+    VehicleAdd,
+    VehiclesAdd,
+    VehicleUpdate,
+    VehiclesUpdate,
+    VehicleDestroyed,
     # Teams
-    FobAdd, FobsAdd, FobRemove, FobsRemove, RallyAdd, RalliesAdd, RallyRemove, SquadName, SquadNames, SLOrder, SLOrders, Tickets, TeamSquad,
+    FobAdd,
+    FobsAdd,
+    FobRemove,
+    FobsRemove,
+    RallyAdd,
+    RalliesAdd,
+    RallyRemove,
+    SquadName,
+    SquadNames,
+    SLOrder,
+    SLOrders,
+    Tickets,
+    TeamSquad,
     # Objectives
-    Flag, FlagList, FlagUpdate, CacheAdd, CachesAdd, CacheRemove, CacheReveal, CachesReveal, IntelChange, DodPoint, DodList,
+    Flag,
+    FlagList,
+    FlagUpdate,
+    CacheAdd,
+    CachesAdd,
+    CacheRemove,
+    CacheReveal,
+    CachesReveal,
+    IntelChange,
+    DodPoint,
+    DodList,
     # Meta
-    ServerDetails, MapInfo, Ticks, RoundEnd,
+    ServerDetails,
+    MapInfo,
+    Ticks,
+    RoundEnd,
 )
 from prdemos.parser import (
-    Buffer, parse_messages, parse,
-    parse_kill, parse_revive, parse_chat,
-    parse_player_add, parse_player_remove, parse_player_update, parse_kit_allocated,
-    parse_vehicle_add, parse_vehicle_update, parse_vehicle_destroyed,
-    parse_fob_add, parse_fob_remove, parse_rally_add, parse_rally_remove, parse_squad_names, parse_sl_orders, parse_tickets_team1,
-    parse_flag_list, parse_flag_update, parse_cache_add, parse_cache_remove, parse_cache_reveal, parse_intel_change, parse_dod_list,
-    parse_server_details, parse_ticks, parse_roundend,
+    Buffer,
+    parse_messages,
+    parse,
+    parse_kill,
+    parse_revive,
+    parse_chat,
+    parse_player_add,
+    parse_player_remove,
+    parse_player_update,
+    parse_kit_allocated,
+    parse_vehicle_add,
+    parse_vehicle_update,
+    parse_vehicle_destroyed,
+    parse_fob_add,
+    parse_fob_remove,
+    parse_rally_add,
+    parse_rally_remove,
+    parse_squad_names,
+    parse_sl_orders,
+    parse_tickets_team1,
+    parse_flag_list,
+    parse_flag_update,
+    parse_cache_add,
+    parse_cache_remove,
+    parse_cache_reveal,
+    parse_intel_change,
+    parse_dod_list,
+    parse_server_details,
+    parse_ticks,
+    parse_roundend,
 )
 
 
@@ -170,10 +230,12 @@ class TestPlayerParsers:
     def test_parse_player_add(self):
         raw = b"\x01A\x00\x00\x00\x02B\x00\x00\x00"
         result = parse_player_add(Buffer(raw))
-        assert result == PlayersAdd(players=[
-            PlayerAdd(id=1, ign="A", hash="", ip=""),
-            PlayerAdd(id=2, ign="B", hash="", ip=""),
-        ])
+        assert result == PlayersAdd(
+            players=[
+                PlayerAdd(id=1, ign="A", hash="", ip=""),
+                PlayerAdd(id=2, ign="B", hash="", ip=""),
+            ]
+        )
 
     def test_parse_player_remove(self):
         buf = Buffer(b"\x05")
@@ -196,7 +258,9 @@ class TestPlayerParsers:
     def test_parse_player_update_vehicle_with_seat(self):
         raw = b"\x04\x00\x07\x0a\x00driver\x00\x00"
         result = parse_player_update(Buffer(raw))
-        assert result.players[0].vehicle == PlayerVehicle(id=10, seat_name="driver", seat_number=0)
+        assert result.players[0].vehicle == PlayerVehicle(
+            id=10, seat_name="driver", seat_number=0
+        )
 
     def test_parse_player_update_vehicle_negative_id(self):
         raw = b"\x04\x00\x07\xff\xff"
@@ -214,7 +278,9 @@ class TestVehicleParsers:
     def test_parse_vehicle_add(self):
         raw = b"\x0a\x00tank\x00\xe8\x03"
         result = parse_vehicle_add(Buffer(raw))
-        assert result == VehiclesAdd(vehicles=[VehicleAdd(id=10, name="tank", max_health=1000)])
+        assert result == VehiclesAdd(
+            vehicles=[VehicleAdd(id=10, name="tank", max_health=1000)]
+        )
 
     def test_parse_vehicle_update_team(self):
         raw = b"\x01\x05\x00\x02"  # flags=0x01, id=5, team=2
@@ -239,7 +305,9 @@ class TestTeamParsers:
     def test_parse_fob_add(self):
         raw = b"\x01\x00\x00\x00\x02\x0a\x00\x14\x00\x1e\x00"
         result = parse_fob_add(Buffer(raw))
-        assert result == FobsAdd(fobs=[FobAdd(id=1, team=2, position=Position(10, 20, 30))])
+        assert result == FobsAdd(
+            fobs=[FobAdd(id=1, team=2, position=Position(10, 20, 30))]
+        )
 
     def test_parse_fob_remove(self):
         raw = b"\x01\x00\x00\x00\x02\x00\x00\x00"
@@ -249,16 +317,20 @@ class TestTeamParsers:
     def test_parse_rally_add(self):
         buf = Buffer(b"\x83\x01\x00\x02\x00\x03\x00")  # 0x83 = team 2, squad 3
         result = parse_rally_add(buf)
-        assert result == RalliesAdd(rallies=[RallyAdd(TeamSquad(2, 3), Position(1, 2, 3))])
+        assert result == RalliesAdd(
+            rallies=[RallyAdd(TeamSquad(2, 3), Position(1, 2, 3))]
+        )
 
     def test_parse_rally_add_multi(self):
         # Two rallies packed: 0x83 = team 2 squad 3, 0x02 = team 1 squad 2
         buf = Buffer(b"\x83\x01\x00\x02\x00\x03\x00\x02\x04\x00\x05\x00\x06\x00")
         result = parse_rally_add(buf)
-        assert result == RalliesAdd(rallies=[
-            RallyAdd(TeamSquad(2, 3), Position(1, 2, 3)),
-            RallyAdd(TeamSquad(1, 2), Position(4, 5, 6)),
-        ])
+        assert result == RalliesAdd(
+            rallies=[
+                RallyAdd(TeamSquad(2, 3), Position(1, 2, 3)),
+                RallyAdd(TeamSquad(1, 2), Position(4, 5, 6)),
+            ]
+        )
 
     def test_parse_rally_remove(self):
         buf = Buffer(b"\x83")  # 0x83 = team 2, squad 3
@@ -273,7 +345,9 @@ class TestTeamParsers:
     def test_parse_sl_orders(self):
         raw = b"\x83\x05\x0a\x00\x14\x00\x1e\x00"  # 0x83 = team 2, squad 3
         result = parse_sl_orders(Buffer(raw))
-        assert result == SLOrders(orders=[SLOrder(TeamSquad(2, 3), 5, Position(10, 20, 30))])
+        assert result == SLOrders(
+            orders=[SLOrder(TeamSquad(2, 3), 5, Position(10, 20, 30))]
+        )
 
     def test_parse_tickets(self):
         buf = Buffer(b"\xe8\x03")
@@ -285,7 +359,9 @@ class TestObjectiveParsers:
     def test_parse_flag_list(self):
         raw = b"\x01\x00\x02\x0a\x00\x14\x00\x1e\x00\x32\x00"
         result = parse_flag_list(Buffer(raw))
-        assert result == FlagList(flags=[Flag(id=1, owner=2, position=Position(10, 20, 30), radius=50)])
+        assert result == FlagList(
+            flags=[Flag(id=1, owner=2, position=Position(10, 20, 30), radius=50)]
+        )
 
     def test_parse_flag_update(self):
         buf = Buffer(b"\x02\x00\x01")
@@ -295,7 +371,9 @@ class TestObjectiveParsers:
     def test_parse_cache_add(self):
         raw = b"\x05\x0a\x00\x14\x00\x1e\x00"
         result = parse_cache_add(Buffer(raw))
-        assert result == CachesAdd(caches=[CacheAdd(id=5, position=Position(10, 20, 30))])
+        assert result == CachesAdd(
+            caches=[CacheAdd(id=5, position=Position(10, 20, 30))]
+        )
 
     def test_parse_cache_remove(self):
         result = parse_cache_remove(Buffer(b"\x05"))
