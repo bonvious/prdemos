@@ -4,8 +4,8 @@ import zlib
 from collections.abc import Iterator
 from pathlib import Path
 
-from prdemos.messages import Message
-from prdemos.parser import parse
+from prdemos._messages import Message
+from prdemos._parser import parse
 
 
 def read(path: str | Path, limit: int | None = None) -> Iterator[Message]:

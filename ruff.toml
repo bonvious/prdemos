@@ -14,11 +14,11 @@ ignore = [
 ]
 
 [lint.per-file-ignores]
-"src/prdemos/messages.py" = [
+"src/prdemos/_messages.py" = [
     "D101",    # data shapes: field names, types and comments are the documentation
     "PLR2004", # byte values come from the protocol spec
 ]
-"src/prdemos/parser.py" = [
+"src/prdemos/_parser.py" = [
     "D102",    # Buffer.read_uint8 etc. - the name says it all
     "D103",    # parse_kill etc. - one per message type, the name says it all
     "PLR2004", # byte values and sizes come from the protocol spec

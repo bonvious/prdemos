@@ -1,7 +1,6 @@
 """PRdemos - Project Reality demo file parser and analyzer."""
 
-from prdemos import messages
-from prdemos.messages import (
+from prdemos._messages import (
     CacheAdd,
     CacheRemove,
     CacheReveal,
@@ -56,9 +55,9 @@ from prdemos.messages import (
     VehiclesUpdate,
     VehicleUpdate,
 )
-from prdemos.parser import parse
-from prdemos.reader import read
-from prdemos.vehicles import get_ticket_cost
+from prdemos._parser import parse
+from prdemos._reader import read
+from prdemos._vehicles import get_ticket_cost
 
 __all__ = [
     "CacheAdd",
@@ -115,7 +114,6 @@ __all__ = [
     "VehiclesAdd",
     "VehiclesUpdate",
     "get_ticket_cost",
-    "messages",
     "parse",
     "read",
 ]

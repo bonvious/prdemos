@@ -26,17 +26,18 @@ pip install git+https://github.com/bonvious/prdemos
 
 ```python
 import prdemos
-from prdemos import Kill, PlayersAdd
 
 names = {}
 for msg in prdemos.read("tracker.PRdemo"):
     match msg:
-        case PlayersAdd(players=players):
+        case prdemos.PlayersAdd(players=players):
             for p in players:
                 names[p.id] = p.ign
-        case Kill(attacker=a, victim=v, weapon=w):
+        case prdemos.Kill(attacker=a, victim=v, weapon=w):
             print(f"{names.get(a, a)} killed {names.get(v, v)} with {w}")
 ```
+
+Everything public is in the `prdemos` namespace: functions and all message types. Import it once and use `prdemos.Kill`, `prdemos.Ticks` and so on. The modules inside the package are private and can change. Dotted names in `case` also prevent a silent bug: `case Kill:` without parentheses captures every message into a variable named `Kill`, while `case prdemos.Kill:` can't capture.
 
 - `prdemos.read(path, limit=None)` opens a demo file, decompresses it and yields messages. `limit` stops after that many messages.
 - `prdemos.parse(data)` does the same for bytes you have already decompressed.
@@ -45,7 +46,7 @@ Game time comes from `Ticks` messages: each one advances the clock by its `ticks
 
 ## Message types
 
-All messages are dataclasses, importable from `prdemos` or `prdemos.messages`:
+All messages are dataclasses in the `prdemos` namespace:
 
 - **Meta**: `ServerDetails`, `Ticks`, `RoundEnd`
 - **Players**: `PlayersAdd`, `PlayersUpdate`, `PlayerRemove`, `KitAllocated`
@@ -57,7 +58,7 @@ All messages are dataclasses, importable from `prdemos` or `prdemos.messages`:
 
 A message type the parser doesn't know comes through as `UnknownMessage` with its raw payload, so newer demo files still parse.
 
-Fields of every type, with notes on units and meaning: [src/prdemos/messages.py](src/prdemos/messages.py).
+Fields of every type, with notes on units and meaning: [src/prdemos/_messages.py](src/prdemos/_messages.py).
 
 ## Development
 

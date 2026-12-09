@@ -7,7 +7,7 @@ convention.
 import struct
 from collections.abc import Iterator
 
-from prdemos.messages import (
+from prdemos._messages import (
     CacheAdd,
     CacheRemove,
     CacheReveal,
