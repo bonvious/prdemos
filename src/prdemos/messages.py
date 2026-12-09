@@ -226,7 +226,7 @@ class FlagList:
 
 @dataclass(slots=True)
 class Kill:
-    """Doesn't mean the victim is dead-dead: they may only be wounded and get revived."""
+    """Actually a down, not necessarily a dead-dead finish."""
 
     attacker: int   # player id
     victim: int     # player id
