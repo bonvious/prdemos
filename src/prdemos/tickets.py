@@ -107,16 +107,16 @@ def _capture(state: GameState) -> _Capture:
 def _match(capture: _Capture) -> tuple[TicketEvent, ...]:
     previous = dict(capture.start)
     entries: list[TicketEvent] = []
-    for fact in capture.tickets:
-        delta = fact.remaining - previous[fact.team]
-        previous[fact.team] = fact.remaining
+    for reading in capture.tickets:
+        delta = reading.remaining - previous[reading.team]
+        previous[reading.team] = reading.remaining
         entries.append(
             Unexplained(
-                frame=fact.frame,
-                time=fact.time,
-                team=fact.team,
+                frame=reading.frame,
+                time=reading.time,
+                team=reading.team,
                 delta=delta,
-                remaining=fact.remaining,
+                remaining=reading.remaining,
             )
         )
     return tuple(entries)
@@ -128,8 +128,8 @@ def _check_sums(capture: _Capture, entries: tuple[TicketEvent, ...]) -> None:
     A mismatch is a matcher bug, never bad input.
     """
     end = dict(capture.start)
-    for fact in capture.tickets:
-        end[fact.team] = fact.remaining
+    for reading in capture.tickets:
+        end[reading.team] = reading.remaining
     for team, start in capture.start.items():
         total = sum(e.delta for e in entries if e.team == team)
         change = end[team] - start
