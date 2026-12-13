@@ -1,7 +1,7 @@
 """PRdemos - Project Reality demo file parser and analyzer."""
 
 from prdemos import tickets
-from prdemos._game_state import Frame, GameState
+from prdemos._game_state import GameState
 from prdemos._messages import (
     CacheAdd,
     CacheAddRecord,
@@ -71,7 +71,6 @@ __all__ = [
     "FlagUpdate",
     "FobAdd",
     "FobRemove",
-    "Frame",
     "GameState",
     "IntelChange",
     "Kill",

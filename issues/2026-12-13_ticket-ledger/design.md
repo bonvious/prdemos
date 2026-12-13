@@ -55,9 +55,9 @@ One base class plus one class per cause, all `@dataclass(frozen=True, slots=True
 
 ```python
 class TicketEvent:      frame, time, team, delta, remaining
-class Down:             victim, attacker, revivable, squads
-class Death:            victim, downer, squads
-class VehicleLoss:      vehicle, attacker, crew, squads
+class Down:             victim, attacker, revivable
+class Death:            victim, downer
+class VehicleLoss:      vehicle, attacker, casualties, last_driver
 class FlagLoss:         flag, capturing_team
 class AreaAttack:       victim, commander
 class Bleed:            -
@@ -65,32 +65,41 @@ class Unexplained:      candidates
 ```
 
 - `frame` is the number of `Ticks` messages seen; `time` is seconds since round start. The word "tick" is avoided because prdemos uses it for both the 0.04 s unit and the snapshot.
-- `squads` holds the squad of each involved player at the moment of the event, so squad views can use either event-time or end-of-round squads.
-- `crew` holds every seated player, so crew-based policies need no schema change.
+- Players in entries (`victim`, `attacker`, `downer`, `casualties`, `last_driver`, `candidates`) are frozen copies of `Player` taken at capture, with team and squad as of the event, so analyses can sum by squad and tell own goals from enemy action.
+- `casualties` holds every player inside at the moment of loss as frozen copies of their `Player` taken at capture, seat included. Everyone inside dies outright, so each has a `Down(revivable=False)` and a `Death` in the loss frame. The demo has no crew or passenger flag, and which seats count as crew is a reading (door gunners), so the ledger records seats only.
 - `Down` is the first ticket of a soldier going down, named after the event rather than the tracker's `Kill` message: an outright death also produces a `Down`, and "Kill then Death" would read as two deaths. `revivable` is False when health went straight to 0 without the wounded state (-2), so no revive was possible. It says nothing about whether a revive happened.
-- Own goals (teamkills, suicides, friendly vehicle kills) are not stored. They are derived from the teams of attacker and victim.
+- Own goals (teamkills, suicides, friendly vehicle kills) are not stored. An analysis derives them from the players' teams.
+- `vehicle` is a frozen copy of the `Vehicle` at the loss (id, team, type). The id is the vehicle's identity for the round: the tracker's counter is unique and never reused, and raw messages refer to it, so analyses can join on it.
+- `last_driver` is the last player in seat 0, so an empty vehicle's loss still links to whoever had it. When the driver is inside, it is the seat 0 casualty. Which squad a loss is charged to is a reading.
 
 ## API
 
 ```python
 ledger = prd.tickets.ledger(demo)
 ledger.entries
-ledger.by_team()
-ledger.by_player(attribution=prd.tickets.Attribution())
-ledger.by_squad(at="event")  # or "end"
 ```
 
-- `ledger()` is eager. It walks `GameState.frames()` once, capturing the facts the matcher needs per frame (messages, health transitions, crews, squads, flag owners), then matches over that list in as many passes as needed. No lookahead buffer, no seeking.
-- `GameState` stays a forward-only generator of frames (001). It tracks only what the ledger needs for now: players (team, squad, health, seat), vehicles (team, type, crew) and flags (owner, neutralize history). Feature toggles come with a second consumer.
-- Views return lists of frozen rows. No pandas; formatting for print or Discord lives outside the module.
-- `by_team()` covers every change to a team's tickets: enemy action, own goals, vehicle losses, flags, bleed, area attacks, unexplained. Signed.
-- `by_player()` gives credit (enemy tickets caused), cost (own tickets lost), own goals and net.
+- `ledger()` is eager. It walks `GameState.advance()` once, capturing the facts the matcher needs per frame (messages, health transitions, player copies, flag owners), then matches over that list in as many passes as needed. No lookahead buffer, no seeking.
+- `GameState` stays a forward-only generator of frames (001). It tracks only what the ledger needs for now: players (team, squad, health, seat), vehicles (team, type, occupants) and flags (owner, neutralize history). Feature toggles come with a second consumer.
+- No views. Summing by team, player or squad and choosing who gets credit are analysis, so they live with each consumer (notebook, bot). Shared analysis code comes only once two consumers want the same reading.
+- No pandas; formatting for print or Discord lives outside the module.
 
-## Policy choices
+## GameState objects
 
-Attribution is not a fact of the demo. The game credits the last hitter for the kill; that is one choice among several. Policies live in a frozen `Attribution` object passed to the views. The ledger stores evidence only, so changing a policy never re-reads the demo.
+- `GameState` holds live mutable `Player` and `Vehicle` objects and updates them in place each frame. No snapshots, no copies.
+- Objects reference each other directly: `player.vehicle` is the `Vehicle` (with `seat_number` and `seat_name` on the player), `vehicle.occupants` its `Player`s. Getting out updates both sides. `vehicle.last_driver` keeps the last player in seat 0 after they leave.
+- Player ids stay internal: they are reused slots, so they only route incoming messages to objects. A player's identity is the name (hash when present). A vehicle's identity is its id: `Vehicle.id` is public, unique within the round and never reused.
+- No `Frame` type. A frame, as in film, is the state at a moment: `state.frame` (number of `Ticks` seen) and `state.time`. `for messages in state.advance():` yields each step's messages as a tuple (everything between two `Ticks`), with the state already updated by them, so one loop gives events and state. The tuple is immutable, so capture keeps `(state.frame, state.time, messages)`. No `state.messages` attribute: it would read as all messages so far. Messages refer to players by slot id, so `state.player(id)` resolves a slot to whoever holds it now: the one public use of player ids, valid only for the current frame's messages. State is applied per frame, so a slot changing hands within one frame resolves to the new holder (the same one-frame limit as matching).
+- `PlayerAdd` creates a new `Player` (name, hash, team, squad, health, vehicle) and points the slot at it; `PlayerRemove` unlinks it. A reused slot gets a fresh object, so a held reference keeps the right person. A reconnect is a new object with the same name.
+- Slot evidence (three Alliance AAS demos, 32/64/128 players): 54-64 ids passed between different players per round (one id held by four), 14-22 players reconnected under a new id (one had three), and the hash was present for every player in two demos and for none in the third. The tracker itself keys players by name (`realitytracker.py:618`). So the name is the per-round identity and the hash is optional.
+- Vehicle ids are the tracker's per-round counter (`realitytracker.py:717-725`), never reused within a round.
+- Consumers that keep state past the current frame copy what they need. `tickets` does this at capture: each entry stores frozen copies of the involved players, because entries are read after the whole round.
 
-| Choice | v1 default | Alternatives | Evidence |
+## Attribution readings
+
+Attribution is not a fact of the demo. The game credits the last hitter for the kill; that is one choice among several. The library makes no choice: the ledger stores evidence only, and each analysis picks a reading. The table lists the readings considered, for analyses to choose from.
+
+| Choice | Suggested reading | Alternatives | Evidence |
 | --- | --- | --- | --- |
 | Kill credit | shooter (`Kill.attacker`) | shared with vehicle crew | game gives crew a 50% assist bonus (`SCORE_ASSIST_VEHICLE`, `realityscoring.py:20`) |
 | Vehicle loss cost | seat 0 (driver or pilot) | whole crew split; nobody | game deducts vehicle worth from each player who dies in it (`realityscoring.py:818-822`). Crew vs passenger is ambiguous (door gunners, humvee gunners), seat 0 is not |
@@ -106,7 +115,7 @@ Attribution is not a fact of the demo. The game credits the last hitter for the 
 
 ## Testing
 
-- Unit tests on synthetic frame streams, one per matching rule and per policy option, plus `GameState` commander detection and squad snapshots.
+- Unit tests on synthetic frame streams, one per matching rule, plus `GameState` commander detection and squad snapshots.
 - Committing a real demo as a golden test: decide later.
 - Idea: a `ticket-audit` command reporting the `Unexplained` share per demo across a demo collection.
 

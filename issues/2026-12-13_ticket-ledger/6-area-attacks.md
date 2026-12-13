@@ -13,7 +13,7 @@ Commander detection in `GameState` and `AreaAttack` entries for kills with artil
 - [ ] `GameState` marks the commander (squad 0 with the leader flag)
 - [ ] An area-attack weapon constant covers artillery only, not deployable mortars
 - [ ] A `Kill` with an artillery weapon becomes `AreaAttack` with the commander; its final death is still a `Death`
-- [ ] Player views never credit area attacks
+- [ ] An artillery kill yields no `Down`
 - [ ] Tests: commander detection, an artillery kill vs. a mortar kill
 - [ ] README and `docs/tickets.md` updated for what this slice adds
 
@@ -23,6 +23,6 @@ Blocked by `2-downs-and-deaths.md`
 
 ## User stories addressed
 
-- User story 25
-- User story 26
-- User story 27
+- User story 21
+- User story 22
+- User story 23

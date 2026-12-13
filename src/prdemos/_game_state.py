@@ -1,55 +1,48 @@
-"""Frame-based game state over a message stream.
+"""Game state of a round, advanced one frame at a time.
 
-A frame is every message between two `Ticks` messages. Frame 0 holds the
-setup burst before the first `Ticks`. The tracker writes events the moment the
-game fires them and state as diffs once per update interval, so state is only
-consistent at frame boundaries (see docs/tickets.md, Tracker timing).
+A frame, as in film, is the state at a moment: `GameState.frame` counts the
+`Ticks` messages seen, and frame 0 is the setup burst before the first one.
+Each step of `advance()` applies the messages between two `Ticks`. The tracker
+writes events the moment the game fires them and state as diffs once per update
+interval, so state is only consistent between steps (see docs/tickets.md,
+Tracker timing).
 """
 
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
 
 from prdemos._messages import TICKS_UNIT_SECONDS, Message, Ticks
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Frame:
-    index: int  # number of Ticks messages seen before this frame
-    time: float  # seconds since the first message of the demo
-    messages: tuple[Message, ...]  # in demo order, the closing Ticks excluded
-
-
 class GameState:
-    """The state of a round as of the last frame yielded.
+    """The state of a round as of the current frame.
 
-    `frames()` walks the demo forward one frame at a time and applies
-    each frame's messages, so the state is consistent between frames.
-    No seeking. State is added as consumers need it; the ticket
-    ledger brings players, vehicles and flags first.
+    `advance()` walks the demo forward and applies each step's messages,
+    so the state is consistent between steps. No seeking. State is added
+    as consumers need it; the ticket ledger brings players, vehicles and
+    flags first.
     """
 
     def __init__(self, messages: Iterable[Message]) -> None:
         self._messages = messages
+        self._elapsed_ticks = 0  # sum of Ticks.ticks so far
+        self.frame = 0  # number of Ticks messages seen
+        self.time = 0.0  # seconds since the first message of the demo
 
-    def frames(self) -> Iterator[Frame]:
-        """Yield every frame of the stream in order, the setup frame first."""
-        index = 0
-        elapsed_ticks = 0
+    def advance(self) -> Iterator[tuple[Message, ...]]:
+        """Yield each step's messages, the closing Ticks excluded.
+
+        When a step is yielded, the state is already updated by its
+        messages and `frame` and `time` are the moment they belong to.
+        The setup step comes first.
+        """
         pending: list[Message] = []
         for msg in self._messages:
             if isinstance(msg, Ticks):
-                yield Frame(
-                    index=index,
-                    time=elapsed_ticks * TICKS_UNIT_SECONDS,
-                    messages=tuple(pending),
-                )
-                index += 1
-                elapsed_ticks += msg.ticks
+                yield tuple(pending)
                 pending = []
+                self.frame += 1
+                self._elapsed_ticks += msg.ticks
+                self.time = self._elapsed_ticks * TICKS_UNIT_SECONDS
             else:
                 pending.append(msg)
-        yield Frame(
-            index=index,
-            time=elapsed_ticks * TICKS_UNIT_SECONDS,
-            messages=tuple(pending),
-        )
+        yield tuple(pending)

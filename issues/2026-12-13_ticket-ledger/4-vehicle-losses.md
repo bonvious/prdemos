@@ -6,27 +6,27 @@
 
 ## What to build
 
-Vehicle tracking in `GameState` (team, type, crew) and `VehicleLoss` entries using the observed delta. The vehicle cost table is checked against the game's vehicle type map. Views charge the loss to seat 0 by default, with a crew-shared alternative in `Attribution`.
+Vehicle tracking in `GameState` (team, type, occupants) and `VehicleLoss` entries using the observed delta. The vehicle cost table is checked against the game's vehicle type map. Everyone inside dies, and they are recorded as `casualties` with seat number and seat name, so any reading (seat 0, crew vs passengers) is possible.
 
 ## Acceptance criteria
 
-- [ ] `GameState` snapshots hold each vehicle's team, type and crew
-- [ ] `VehicleDestroyed` of a team's vehicle with a matching ticket becomes `VehicleLoss` with the full crew; wrecks are skipped
-- [ ] Vehicle kills are credited to the shooter
-- [ ] `Attribution` offers seat 0 (default) and crew-shared vehicle loss cost
+- [ ] `GameState` snapshots hold each vehicle's team, type and occupants with seats
+- [ ] `VehicleDestroyed` of a team's vehicle with a matching ticket becomes `VehicleLoss` with everyone inside as `casualties`; wrecks are skipped
+- [ ] `VehicleLoss` records the shooter, the casualties as frozen player copies with seats, and `last_driver`
+- [ ] `GameState` vehicles keep `last_driver` (last player in seat 0) after they get out
 - [ ] Cost patterns checked against the game's vehicle type map
-- [ ] Tests: a vehicle loss with crew, a wreck, crew-shared policy changing only vehicle cost
+- [ ] Tests: a vehicle loss with casualties, an empty vehicle loss with `last_driver`, a wreck
+- [ ] Real-demo check: in a multi-occupant vehicle kill, every casualty gets `Down(revivable=False)` and `Death` in the loss frame
 - [ ] README and `docs/tickets.md` updated for what this slice adds
 
 ## Blocked by
 
-Blocked by `3-player-and-squad-views.md`
+Blocked by `2-downs-and-deaths.md`
 
 ## User stories addressed
 
-- User story 18
-- User story 19
-- User story 20
-- User story 21
-- User story 38
-- User story 46
+- User story 15
+- User story 16
+- User story 17
+- User story 34
+- User story 42

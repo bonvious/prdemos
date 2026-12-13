@@ -1,5 +1,7 @@
 # Player and squad views
 
+Won't fix: attribution and views are analysis, not library facts. They live with each consumer (notebook, bot); see the Attribution section of `spec.md`. Its fact stories moved to `2-downs-and-deaths.md`.
+
 ## Parent spec
 
 `spec.md` in this folder. Design: `design.md` in this folder. Game rules: `docs/tickets.md`.
