@@ -19,7 +19,7 @@ Every discrete ticket change goes through `PRGameMode.addTickets(team, delta)` (
 | Soldier gone for good (`PlayerDeath`) | `realitygamemode.py:195` | -1 | victim's |
 | Vehicle destroyed | `realitygamemode.py:212` | by vehicle type, below | vehicle's |
 | Flag captured | `realityflags.py:388` | `TICKETS_CP` = 30, or the flag's `enemyTicketLossWhenCaptured` | flag's previous owner |
-| Area bleed | `realityflags.py:132-201` | continuous rate | team with weaker area value |
+| Area bleed | `realityflags.py:132-201` | continuous rate | team with weaker area value, see Area bleed |
 | Insurgency caches, CNC outposts, objective mode | `gamemodes/*.py` | config values, some positive | per mode |
 
 Consequences:
@@ -30,6 +30,18 @@ Consequences:
 - A flag costs tickets only on neutralize followed by capture by the same team. Per-flag overrides exist, so the ledger takes the amount from the observed delta, not from a constant.
 - Area bleed is applied by the engine through `setTicketChangePerSecond`, not `addTickets`. It produces no message and shows up only as drift between consecutive `Tickets` messages.
 - Tickets can rise in some modes (insurgency cache destroyed, `insurgency.py:403`). Ledger deltas are signed.
+
+## Area bleed
+
+`updateTicketLoss` (`realityflags.py:132-201`) reruns every 15 s and on flag changes. The rate comes from `calcTicketLossForTeam` (`realitygamemode.py:160`):
+
+- A team bleeds when the enemy's summed `areaValue` is at least 100 and larger than its own. The rate is the map's default loss per minute scaled by the difference / 100.
+- A flag whose `takeOverChangePerSecond` is negative is left out of both sums (`realityflags.py:138`). That rate turns negative as soon as an enemy starts capping it, so a flag stops counting for its owner when the cap starts, not when it falls. On a team's last flag this starts the bleed while the team still holds it. Older game versions may not have this.
+- No bleed for the first 10 minutes of a round (`BLEED_ROUNDSTART_DELAY`; coop servers use their own delay).
+- Once a team bleeds, a multiplier grows 1.28x per minute after a 2-minute delay, clamped to 0.1-10. Maps with a `dummy_useOldBleedSystem` object keep it at 1.
+- A team holding no flags with no living players bleeds at the end-of-round rate instead.
+
+On many maps the `areaValue`s are set so this works out to "bleeding once the last flag is lost or being capped". That is map config, not the rule. Demos don't carry `areaValue` or cap progress: `FlagListRecord` has owner, position and radius only.
 
 ## Vehicle ticket costs (`C['TICKETS']`)
 

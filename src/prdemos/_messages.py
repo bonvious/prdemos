@@ -417,6 +417,8 @@ class RoundEnd:
 
 # 0xF1 Ticks
 
+TICKS_UNIT_SECONDS = 0.04  # length of one `Ticks.ticks` unit (realitytracker.py:128)
+
 
 @dataclass(slots=True)
 class Ticks:

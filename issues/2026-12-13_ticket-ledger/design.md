@@ -115,4 +115,6 @@ Attribution is not a fact of the demo. The game credits the last hitter for the 
 - Two players reaching health 0 in the same frame with one ticket: ambiguous.
 - The one-frame lag on some final deaths is observed in one demo. It should be confirmed on more demos and servers.
 - Commander detection (squad 0 plus the leader flag) should be confirmed on more demos.
+- An `Unexplained` entry's delta includes any bleed since the previous `Tickets` message, because its discrete amount is unknown.
 - Bleed is a residual. Its plausibility should be checked against the flag state, since a misclassified event would hide in it.
+- Bleed window: a residual becomes `Bleed` only while the team may be bleeding (rules in `docs/tickets.md`, Area bleed), otherwise `Unexplained`. Certain no-bleed: the first 10 minutes. Later only when no enemy is inside the radius of the team's flags, since cap progress has no message and starts the bleed on a last flag. Needs flag state (slice 5) and player positions. An `areaValue` table per map would make it exact.

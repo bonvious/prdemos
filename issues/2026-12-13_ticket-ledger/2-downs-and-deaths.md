@@ -16,9 +16,10 @@ Player tracking in `GameState` (team, squad, health, seat) and matching of infan
 - [ ] An outright kill yields `Down(revivable=False)` and `Death` in the same frame
 - [ ] A healthy-to-0 drop without a ticket yields no entry
 - [ ] Two players reaching 0 in one frame with one ticket yield `Unexplained` with both as candidates
+- [ ] `Bleed` is the residual of a diff after its matched known amount, attributed to the team
 - [ ] Player entries carry the squads of involved players at event time
 - [ ] The health field docstring documents -2, 0 and -128
-- [ ] One test per case from the spec's matching list (down, revive, death same and next frame, outright, healthy to 0, simultaneous)
+- [ ] One test per case from the spec's matching list (down, revive, death same and next frame, outright, healthy to 0, simultaneous, bleed drift)
 - [ ] README and `docs/tickets.md` updated for what this slice adds
 
 ## Blocked by
