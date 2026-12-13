@@ -1,4 +1,4 @@
-# ADR-006: One Public Namespace
+# One Public Namespace
 
 ## Context
 

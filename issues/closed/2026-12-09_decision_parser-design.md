@@ -1,4 +1,4 @@
-# ADR-004: Parser Design
+# Parser Design
 
 ## Context
 

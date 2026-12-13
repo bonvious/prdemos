@@ -1,4 +1,4 @@
-# RFC-005: Native PRdemo Binary Parser
+# Native PRdemo Binary Parser
 
 Replace demo_analyzer dependency with a fast native parser in prdemos.
 

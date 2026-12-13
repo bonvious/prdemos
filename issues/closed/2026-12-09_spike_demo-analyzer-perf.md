@@ -1,4 +1,4 @@
-# NOTE-003: demo_analyzer performance notes
+# demo_analyzer performance notes
 
 Analysis of the `pr-demo-analyzer` project (`demo_analyzer` package) for performance bottlenecks.
 

@@ -1,6 +1,5 @@
 ---
 date: 2026-12-09
-status: done
 ---
 
 # Message and entry naming

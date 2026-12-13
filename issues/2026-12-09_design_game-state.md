@@ -1,4 +1,4 @@
-# RFC-001: Game State Tracking & Iteration
+# Game State Tracking & Iteration
 
 ## Context
 
