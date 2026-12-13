@@ -27,4 +27,4 @@ When prdemos replaces demo_analyzer's internals, the parser will combine strengt
 
 ## Status
 
-Implemented in [RFC-005](005-native-parser.md). prdemos has its own parser and no longer depends on demo_analyzer.
+Implemented in [the native parser design](2026-12-09_design_native-parser.md). prdemos has its own parser and no longer depends on demo_analyzer.
