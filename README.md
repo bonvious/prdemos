@@ -42,7 +42,28 @@ Everything public is in the `prdemos` namespace: functions and all message types
 - `prdemos.read(path, limit=None)` opens a demo file, decompresses it and yields messages. `limit` stops after that many messages.
 - `prdemos.parse(data)` does the same for bytes you have already decompressed.
 
-Game time comes from `Ticks` messages: each one advances the clock by its `ticks` value, and every message read before the next `Ticks` belongs to the current tick.
+Game time comes from `Ticks` messages: each one advances the clock by its `ticks` value in 0.04 s units, and every message read before the next `Ticks` belongs to the same frame.
+
+## Game state (in development)
+
+`prdemos.GameState(messages)` walks a demo one frame (the messages between two `Ticks`) at a time:
+
+```python
+state = prdemos.GameState(prdemos.read("tracker.PRdemo"))
+for messages in state.advance():
+    print(state.frame, state.time, len(messages))
+```
+
+## Ticket ledger
+
+`prdemos.tickets.ledger(demo)` returns one entry per ticket change, with `frame`, `time`, `team`, `delta` and `remaining`:
+
+```python
+from prdemos import tickets
+
+for entry in tickets.ledger("tracker.PRdemo").entries:
+    print(entry.time, entry.team, entry.delta, entry.remaining)
+```
 
 ## Message types
 

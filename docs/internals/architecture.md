@@ -21,11 +21,11 @@
 └─────────────────────────────────────────────────────────────┘
 ```
 
-`_vehicles.py` stands apart: a lookup helper that doesn't take part in parsing.
+`_vehicles.py` stands apart: a lookup helper that doesn't take part in parsing. `_game_state.py` and `tickets.py` sit on top of the message stream: they read messages and never touch bytes.
 
 ## Public API
 
-The `prdemos` namespace is the only public API: `__init__.py` re-exports the public names and lists them in `__all__`. Every module has a leading underscore and is internal, so the file layout can change without breaking consumers. Consumers write `import prdemos` and use `prdemos.read`, `prdemos.Kill` and so on. Tests import internals from `prdemos._parser` and public names from `prdemos`.
+The `prdemos` namespace is the only public API: `__init__.py` re-exports the public names and lists them in `__all__`. Every module except `tickets` has a leading underscore and is internal, so the file layout can change without breaking consumers. Consumers write `import prdemos` and use `prdemos.read`, `prdemos.Kill` and so on. Tests import internals from `prdemos._parser` and public names from `prdemos`.
 
 ## Modules
 
@@ -58,6 +58,12 @@ File layer.
 ### _vehicles.py
 - `get_ticket_cost(vehicle_name)`: re-exported as `prdemos.get_ticket_cost`. Tickets a team loses with a vehicle, matched from patterns in its template name: attack helicopters 10, transport helicopters and APCs 5, trucks 2, boats, deployables and statics 0. Unmatched names return 0.
 
+### _game_state.py
+- `GameState(messages)`: re-exported as `prdemos.GameState`. `advance()` yields each frame's messages (those between two `Ticks`) as a tuple, after updating `frame` and `time`. Forward only, no seeking. It will hold live player, vehicle and flag objects updated in place as consumers need them.
+
+### tickets.py
+Public submodule, reached as `prdemos.tickets`, because the ledger has its own family of entry types. `ledger(demo)` returns a `Ledger` of frozen `TicketEvent` entries, one per `Tickets` message. Built in two steps: `_capture` walks `GameState` once and records `_TicketsReading`s, `_match` turns them into entries as a pure function. `_check_sums` asserts each team's entries add up to its start-to-end change.
+
 ## Data Flow
 
 ```
@@ -74,7 +80,7 @@ raw bytes
 typed Message objects (Kill, Revive, ...)
 ```
 
-prdemos keeps no state between messages. It doesn't track players, tickets or time: callers build the state they need from the message stream.
+The parser keeps no state between messages. State lives above it in `GameState`, which applies the stream one frame at a time; the ticket ledger reads from it.
 
 ## Design Principles
 
