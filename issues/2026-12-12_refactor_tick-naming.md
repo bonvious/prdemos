@@ -1,7 +1,3 @@
----
-date: 2026-12-12
----
-
 # Tick naming
 
 ## Summary

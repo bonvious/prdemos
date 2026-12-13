@@ -1,9 +1,29 @@
 # Issues
 
-Local issue tracker, one markdown file per issue. Location is the only state: anything outside a `closed/` folder is open.
+Local issue tracker and work log, one markdown file per issue. Issues are logs: they may go stale and are never maintained after closing. Anything that must stay current and readable belongs in `docs/`.
 
-- Name: `YYYY-MM-DD_<topic>.md`, with `date` frontmatter.
-- A spec with slice issues is a folder `YYYY-MM-DD_<topic>/` holding `spec.md` and numbered slices (`1-<title>.md`, ...).
-- Closing: move the file into the nearest `closed/`, keeping its name. A finished slice moves into its spec folder's `closed/`; once only `spec.md` is left outside it, the whole spec folder moves into `issues/closed/`.
+Location is the only state: anything outside a `closed/` folder is open.
+
+## Naming
+
+`YYYY-MM-DD_<type>_<topic>.md`. The date is the day the issue was opened.
+
+| Type | Meaning |
+| --- | --- |
+| `bug` | something is broken |
+| `feature` | changes what the code does |
+| `refactor` | changes only how the code is written, including speedups |
+| `idea` | not committed to, may never be done |
+| `spike` | throwaway experiment, its output is findings |
+| `design` | how something will be built, reviewed before building |
+| `spec` | what will be built, with user stories, broken into slices |
+| `decision` | a choice and its reasons, a record that is closed from the start |
+
+A spec with slice issues is a folder `YYYY-MM-DD_<topic>/` holding `spec.md`, optionally `design.md`, and numbered slices (`1-<title>.md`, ...). Inside the folder the file name is the type.
+
+## Closing
+
+- Move the file into the nearest `closed/`, keeping its name. A finished slice moves into its spec folder's `closed/`; once only `spec.md` and `design.md` are left outside it, the whole spec folder moves into `issues/closed/`.
 - Deferred slice: move it out to a standalone issue in `issues/` and note in the spec where it went.
 - Won't fix: add a line in the body saying why, then close it.
+- A decision is filed straight into `closed/`.

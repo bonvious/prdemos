@@ -1,12 +1,8 @@
----
-date: 2026-12-13
----
-
 # Flag losses
 
 ## Parent spec
 
-`spec.md` in this folder. Rules and rationale: `docs/internals/design/002-ticket-tracking.md`.
+`spec.md` in this folder. Design: `design.md` in this folder. Game rules: `docs/tickets.md`.
 
 ## What to build
 
@@ -19,7 +15,7 @@ Flag tracking in `GameState` (owner, neutralize history) and `FlagLoss` entries 
 - [ ] A neutralize alone yields no entry
 - [ ] `by_team()` shows flag losses as a team total
 - [ ] Tests: neutralize then capture, neutralize alone
-- [ ] README and design doc updated for what this slice adds
+- [ ] README and `docs/tickets.md` updated for what this slice adds
 
 ## Blocked by
 

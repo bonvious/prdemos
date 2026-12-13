@@ -1,5 +1,4 @@
 ---
-date: 2026-12-09
 severity: medium (demos of crashed rounds can't be read at all)
 ---
 

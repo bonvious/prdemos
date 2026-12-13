@@ -1,7 +1,3 @@
----
-date: 2026-12-09
----
-
 # Message and entry naming
 
 ## Summary

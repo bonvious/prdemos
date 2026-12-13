@@ -1,12 +1,8 @@
----
-date: 2026-12-13
----
-
 # Area attacks
 
 ## Parent spec
 
-`spec.md` in this folder. Rules and rationale: `docs/internals/design/002-ticket-tracking.md`.
+`spec.md` in this folder. Design: `design.md` in this folder. Game rules: `docs/tickets.md`.
 
 ## What to build
 
@@ -19,7 +15,7 @@ Commander detection in `GameState` and `AreaAttack` entries for kills with artil
 - [ ] A `Kill` with an artillery weapon becomes `AreaAttack` with the commander; its final death is still a `Death`
 - [ ] Player views never credit area attacks
 - [ ] Tests: commander detection, an artillery kill vs. a mortar kill
-- [ ] README and design doc updated for what this slice adds
+- [ ] README and `docs/tickets.md` updated for what this slice adds
 
 ## Blocked by
 

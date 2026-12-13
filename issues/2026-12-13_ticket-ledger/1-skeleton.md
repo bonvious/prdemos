@@ -1,12 +1,8 @@
----
-date: 2026-12-13
----
-
 # Ledger skeleton
 
 ## Parent spec
 
-`spec.md` in this folder. Rules and rationale: `docs/internals/design/002-ticket-tracking.md`.
+`spec.md` in this folder. Design: `design.md` in this folder. Game rules: `docs/tickets.md`.
 
 ## What to build
 
@@ -21,7 +17,7 @@ A minimal frame-based `GameState` and an eager `prd.tickets.ledger(demo)` that t
 - [ ] Internal assertion: entries sum to each team's start-to-end ticket change
 - [ ] An insurgency, a skirmish and an AAS demo run without crashing
 - [ ] Tests on synthetic message streams: bleed drift, a discrete change becoming `Unexplained`
-- [ ] README and design doc updated for what this slice adds
+- [ ] README and `docs/tickets.md` updated for what this slice adds
 
 ## Blocked by
 

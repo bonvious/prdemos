@@ -1,10 +1,6 @@
----
-date: 2026-12-13
----
-
 # Ticket ledger
 
-Design reference: `docs/internals/design/002-ticket-tracking.md`. It holds the game's ticket rules, the tracker timing model, the health encoding and the policy-choices table this spec builds on.
+Design: `design.md` in this folder (matching rules, entries, policy choices, spike results). Game rules, tracker timing and health encoding: `docs/tickets.md`.
 
 ## Problem Statement
 

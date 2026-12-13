@@ -1,12 +1,8 @@
----
-date: 2026-12-13
----
-
 # Vehicle losses
 
 ## Parent spec
 
-`spec.md` in this folder. Rules and rationale: `docs/internals/design/002-ticket-tracking.md`.
+`spec.md` in this folder. Design: `design.md` in this folder. Game rules: `docs/tickets.md`.
 
 ## What to build
 
@@ -20,7 +16,7 @@ Vehicle tracking in `GameState` (team, type, crew) and `VehicleLoss` entries usi
 - [ ] `Attribution` offers seat 0 (default) and crew-shared vehicle loss cost
 - [ ] Cost patterns checked against the game's vehicle type map
 - [ ] Tests: a vehicle loss with crew, a wreck, crew-shared policy changing only vehicle cost
-- [ ] README and design doc updated for what this slice adds
+- [ ] README and `docs/tickets.md` updated for what this slice adds
 
 ## Blocked by
 

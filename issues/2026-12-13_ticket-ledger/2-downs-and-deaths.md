@@ -1,12 +1,8 @@
----
-date: 2026-12-13
----
-
 # Downs and deaths
 
 ## Parent spec
 
-`spec.md` in this folder. Rules and rationale: `docs/internals/design/002-ticket-tracking.md`.
+`spec.md` in this folder. Design: `design.md` in this folder. Game rules: `docs/tickets.md`.
 
 ## What to build
 
@@ -23,7 +19,7 @@ Player tracking in `GameState` (team, squad, health, seat) and matching of infan
 - [ ] Player entries carry the squads of involved players at event time
 - [ ] The health field docstring documents -2, 0 and -128
 - [ ] One test per case from the spec's matching list (down, revive, death same and next frame, outright, healthy to 0, simultaneous)
-- [ ] README and design doc updated for what this slice adds
+- [ ] README and `docs/tickets.md` updated for what this slice adds
 
 ## Blocked by
 

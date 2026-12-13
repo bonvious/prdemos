@@ -1,12 +1,8 @@
----
-date: 2026-12-13
----
-
 # Player and squad views
 
 ## Parent spec
 
-`spec.md` in this folder. Rules and rationale: `docs/internals/design/002-ticket-tracking.md`.
+`spec.md` in this folder. Design: `design.md` in this folder. Game rules: `docs/tickets.md`.
 
 ## What to build
 
@@ -19,7 +15,7 @@ A frozen `Attribution` policy object with the spec's defaults, and `by_player()`
 - [ ] `by_squad(at="event")` uses event-time squads; `at="end"` uses end-of-round squads
 - [ ] Teamkills and suicides appear as own goals, visible in the other team's head-to-head view
 - [ ] Tests: default views, a mid-round squad change under both `at` options, each non-default option changing only its own column
-- [ ] README and design doc updated for what this slice adds
+- [ ] README and `docs/tickets.md` updated for what this slice adds
 
 ## Blocked by
 
