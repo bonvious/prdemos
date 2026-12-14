@@ -25,7 +25,7 @@
 
 ## Public API
 
-The `prdemos` namespace is the only public API: `__init__.py` re-exports the public names and lists them in `__all__`. Every module except `tickets` has a leading underscore and is internal, so the file layout can change without breaking consumers. Consumers write `import prdemos` and use `prdemos.read`, `prdemos.Kill` and so on. Tests import internals from `prdemos._parser` and public names from `prdemos`.
+The `prdemos` namespace is the only public API: `__init__.py` re-exports the public names and lists them in `__all__`. Every module except `tickets` has a leading underscore and is internal, so the file layout can change without breaking consumers. Consumers write `import prdemos as prd` and use `prd.read`, `prd.Kill` and so on. Tests import internals from `prdemos._parser` and public names from `prdemos`.
 
 ## Modules
 
@@ -40,7 +40,7 @@ All message types as `@dataclass(slots=True)`, all re-exported as `prdemos.<Name
 - `Tickets`: base of `TicketsTeam1` (0x52) and `TicketsTeam2` (0x53), with `team` as a class constant, so one pattern matches both teams. For matching only, never yielded.
 
 ### _parser.py
-Binary parsing. Only `parse()` is public, re-exported as `prdemos.parse`. Everything else may change.
+Binary parsing. Only `parse()` is public, re-exported as `prd.parse`. Everything else may change.
 
 - `Buffer`: wraps bytes with a read position. Reads little-endian numbers, null-terminated latin-1 strings and positions, and decodes the two packed squad bytes. `read_team_squad()` reads the team and squad byte (128 and up is team 2, the low 7 bits are the squad) into a `TeamSquad`. `read_squad_and_leader()` reads PLAYER_UPDATE's squad byte, where the high bit flags the squad leader instead, into `(squad, is_squad_leader)`.
 - `parse_messages(data)`: splits raw bytes into protocol messages, as `(type_byte, payload)` tuples
@@ -53,13 +53,13 @@ Binary parsing. Only `parse()` is public, re-exported as `prdemos.parse`. Everyt
 ### _reader.py
 File layer.
 
-- `read(path, limit=None)`: re-exported as `prdemos.read`. Reads the file, decompresses it with zlib and yields from `parse()`
+- `read(path, limit=None)`: re-exported as `prd.read`. Reads the file, decompresses it with zlib and yields from `parse()`
 
 ### _vehicles.py
-- `get_ticket_cost(vehicle_name)`: re-exported as `prdemos.get_ticket_cost`. Tickets a team loses with a vehicle, matched from patterns in its template name: attack helicopters 10, transport helicopters and APCs 5, trucks 2, boats, deployables and statics 0. Unmatched names return 0.
+- `get_ticket_cost(vehicle_name)`: re-exported as `prd.get_ticket_cost`. Tickets a team loses with a vehicle, matched from patterns in its template name: attack helicopters 10, transport helicopters and APCs 5, trucks 2, boats, deployables and statics 0. Unmatched names return 0.
 
 ### _game_state.py
-- `GameState(messages)`: re-exported as `prdemos.GameState`. `advance()` yields each frame's messages (those between two `Ticks`) as a tuple, after updating `frame` and `time`. Forward only, no seeking. It will hold live player, vehicle and flag objects updated in place as consumers need them.
+- `GameState(messages)`: re-exported as `prd.GameState`. `advance()` yields each frame's messages (those between two `Ticks`) as a tuple, after updating `frame` and `time`. Forward only, no seeking. It will hold live player, vehicle and flag objects updated in place as consumers need them.
 
 ### tickets.py
 Public submodule, reached as `prdemos.tickets`, because the ledger has its own family of entry types. `ledger(demo)` returns a `Ledger` of frozen `TicketEvent` entries, one per `Tickets` message. Built in two steps: `_capture` walks `GameState` once and records `_TicketsReading`s, `_match` turns them into entries as a pure function. `_check_sums` asserts each team's entries add up to its start-to-end change.

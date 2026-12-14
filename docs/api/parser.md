@@ -3,17 +3,17 @@
 ## parse
 
 ```python
-prdemos.parse(data)
+prd.parse(data)
 ```
 
-Parses an already decompressed demo and yields its messages in order, one typed object per protocol message. `prdemos.read()` is this plus reading the file and `zlib.decompress()`.
+Parses an already decompressed demo and yields its messages in order, one typed object per protocol message. `prd.read()` is this plus reading the file and `zlib.decompress()`.
 
 ```python
 import zlib
-import prdemos
+import prdemos as prd
 
 data = zlib.decompress(open("tracker.PRdemo", "rb").read())
-for msg in prdemos.parse(data):
+for msg in prd.parse(data):
     print(msg)
 ```
 

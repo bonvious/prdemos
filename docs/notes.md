@@ -1,3 +1,5 @@
+Human notes. No AI writes this doc.
+
 ### TODO
 - Reconsider imports structure
 - Investigate phantom ids
