@@ -26,3 +26,9 @@ prdemos raises `zlib.error` on a demo file cut off partway and yields no message
 
 - Is a real crashed-server demo cut off the same way as an artificially cut file? **[unknown: no crashed-server demo tested yet]** Test the fix against a real one before closing.
 - Warning, or read silently?
+
+## Decision (2026-12-14)
+
+- `read()` yields every message before the damage, then raises `DemoError` saying where it stopped. No warning: a library warning floods loops over many demos and code can't act on it.
+- `DemoError` is only for damaged bytes: failed decompress, a file ending mid-message. Unknown message types are not errors: the parser already yields `UnknownMessage` and goes on, so new types like projectiles once were are skippable.
+- An intact file without `RoundEnd` is not a read error. That is a round outcome (`2026-12-14_feature_round-outcome.md`), and the ticket ledger raises on it.

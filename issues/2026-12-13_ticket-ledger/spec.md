@@ -68,7 +68,7 @@ Every ticket change in the demo appears in the ledger exactly once. What can't b
 
 - **GameState (new, deep).** Interface: construct over a message stream, then iterate `advance()`, which yields each step's messages and updates the state. The state exposes its frame number and time in seconds. After each step, the game state holds live player, vehicle and flag objects, updated in place. It hides diff merging, commander detection and squad tracking. It is forward-only, with no seeking or history. It tracks only what the ledger needs: players (team, squad, health, seat, commander), vehicles (team, type, occupants) and flags (owner, neutralize history). Feature toggles are deferred until a second consumer exists.
 - **tickets (new, deep).** Public interface: a `ledger(demo)` function and the entry classes. It is reached as a submodule of the prdemos namespace. Internally it has two seams:
-  - Capture walks the game state once and records per-frame facts: messages, health transitions, frozen copies of involved players and flag owners.
+  - Capture walks the game state once and records per-frame facts: messages, health transitions, `PlayerSnapshot`s of involved players and flag owners.
   - Match turns those facts into entries. It is a pure function and may make as many passes as it needs.
 - **Ledger (new, inside tickets).** Holds the ordered entries. No views and no attribution: those are analysis and live with each consumer.
 - **Vehicle data (modified).** The ticket cost patterns get checked against the game's vehicle type map, and an area-attack weapon constant is added (artillery only, not deployable mortars).
@@ -76,7 +76,7 @@ Every ticket change in the demo appears in the ledger exactly once. What can't b
 
 ### Ledger construction
 
-- It is anchored on `Tickets` messages. The game writes exactly one per discrete ticket change, so each one becomes exactly one entry, and its delta is the difference from the previous message of that team.
+- It is anchored on `Tickets` messages. The game writes exactly one per discrete ticket change, so the entries made from one message add up to its delta. A message usually yields one entry; a known cost plus bleed drift yields two. Its delta is the difference from the previous message of that team.
 - Bleed is the drift between consecutive `Tickets` messages. It becomes its own entries, attributed to the team.
 - Construction is eager: the whole demo is read, then matching runs.
 - An internal consistency check (entries sum to the start-to-end change per team) is an assertion, because a failure is a bug.
