@@ -13,11 +13,11 @@ Flag ownership in `GameState` from `FlagList` and `FlagUpdate`, and `FlagLoss` e
 ## Acceptance criteria
 
 - [x] `GameState` holds each flag's id, owner, last owner, position and radius. `FlagList` is written to the demo only once, so no refresh is needed
-- [ ] A ticket right before a capture's `FlagUpdate`, of the flag's `last_owner`, becomes `FlagLoss` with the observed delta. A capture the rule says costs tickets, with no ticket right before it, goes to `Ledger.uncharged`
+- [x] A ticket right before a capture's `FlagUpdate`, of the flag's `last_owner`, becomes `FlagLoss` with the observed delta. A capture the rule says costs tickets, with no ticket right before it, goes to `Ledger.uncharged`
 - [x] Which transition carries the ticket (neutralize or capture, `ControlPointChangedOwner` in `realityflags.py`) is checked in code and on pub demos, and written in `docs/tickets.md`: the capture, 13 of 13 on four demos
-- [ ] `FlagLoss` names no cappers
-- [ ] Tests: a flag loss, a flag change without a ticket
-- [ ] README and `docs/tickets.md` updated for what this slice adds
+- [x] `FlagLoss` names no cappers
+- [x] Tests: a flag loss, a flag change without a ticket (free captures, and a charged one with no ticket). Real demos: 10 of 10 flag tickets paired on four pub demos, none uncharged
+- [x] README and `docs/tickets.md` updated for what this slice adds
 
 ## Blocked by
 

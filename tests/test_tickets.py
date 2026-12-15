@@ -39,6 +39,7 @@ from prdemos.tickets import (
     Death,
     Down,
     Entry,
+    FlagLoss,
     Ledger,
     Unexplained,
     VehicleLoss,
@@ -410,14 +411,22 @@ def rows(entries: tuple[Entry, ...]) -> list[tuple]:
                 inside = tuple(p.nick for p in v.occupants)
                 driver = v.last_driver.nick if v.last_driver else None
                 out.append((*head, v.name, a.nick if a else None, inside, driver))
+            case FlagLoss(flag=f, capturing_team=by):
+                out.append((*head, f, by))
             case Unexplained(candidates=c):
                 out.append((*head, tuple(p.nick for p in c)))
     return out
 
 
-def who(loss: Down | Death | VehicleLoss) -> str:
-    """A loss's victim, or its vehicle's name."""
-    return loss.vehicle.name if isinstance(loss, VehicleLoss) else loss.victim.nick
+def who(loss: Down | Death | VehicleLoss | FlagLoss) -> str:
+    """A loss's victim, its vehicle's name, or its flag."""
+    match loss:
+        case VehicleLoss(vehicle=v):
+            return v.name
+        case FlagLoss(flag=f):
+            return f"flag {f}"
+        case _:
+            return loss.victim.nick
 
 
 class TestSoldierTickets:
@@ -670,4 +679,37 @@ class TestVehicleTickets:
         ] == [
             ("Unexplained", -2, 298),
             ("VehicleLoss", -10, 288),
+        ]
+
+
+# Flag 1 held by team 1, flag 2 neutral at the start.
+FLAGS = FlagList(
+    flags=[
+        FlagListRecord(id=i, owner=o, position=Position(0, 0, 0), radius=50)
+        for i, o in ((1, 1), (2, 0))
+    ]
+)
+
+
+class TestFlagTickets:
+    def test_capture_after_neutralize_charges_the_ticket_right_before(self):
+        result = play(
+            [FLAGS],
+            [FlagUpdate(id=1, new_owner=0)],
+            [TicketsTeam1(tickets=270), FlagUpdate(id=1, new_owner=2)],
+        )
+        assert rows(result.entries) == [("FlagLoss", 3, -30, 270, 1, 2)]
+
+    def test_only_a_capture_the_game_charges_is_owed_a_ticket(self):
+        result = play(
+            [FLAGS],
+            [FlagUpdate(id=2, new_owner=1)],  # neutral at the start: free
+            [FlagUpdate(id=1, new_owner=0)],
+            [FlagUpdate(id=1, new_owner=1)],  # won back: free
+            [FlagUpdate(id=1, new_owner=0)],
+            [FlagUpdate(id=1, new_owner=2)],  # taken, and no ticket
+        )
+        assert result.entries == ()
+        assert [(who(u.loss), u.loss.frame) for u in result.uncharged] == [
+            ("flag 1", 6)
         ]

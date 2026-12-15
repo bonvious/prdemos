@@ -54,7 +54,7 @@ class Entry:            frame, time, team, delta, remaining, cause
 class Down:             frame, time, victim, attacker, weapon, revivable
 class Death:            frame, time, victim, downer, disconnected
 class VehicleLoss:      frame, time, vehicle, attacker
-class FlagLoss:         flag, capturing_team
+class FlagLoss:         frame, time, flag, capturing_team
 class Bleed:            -
 class Unexplained:      candidates
 class Uncharged:        loss, candidate

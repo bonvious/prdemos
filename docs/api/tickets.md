@@ -20,6 +20,8 @@ for entry in tickets.ledger("tracker.PRdemo").entries:
                 len(v.occupants),
                 "inside",
             )
+        case tickets.FlagLoss(flag=f, capturing_team=t):
+            print(entry.time, "flag", f, "taken by team", t)
         case tickets.Unexplained(candidates=c):
             print(entry.time, "team", entry.team, entry.delta, [p.nick for p in c])
 ```
@@ -32,13 +34,14 @@ The ledger holds facts only. Summing by team, squad or player, and choosing who 
 
 An `Entry` is one ticket change: `frame` and `time` of the `Tickets` message (seconds since the first message, staging included), `team` (1 or 2), `delta` (signed, negative for a loss), `remaining` (the team's tickets after it, clamped at 0) and `cause`, what it was charged to. Match on `entry.cause`, or on `Entry(cause=Down(...))` to bind ticket and cause fields at once.
 
-A loss (`Down`, `Death`, `VehicleLoss`) has its own `frame` and `time`: for a soldier, when the status change was seen, which can be up to 2 frames before its ticket; for a vehicle, its `VehicleDestroyed`, in the ticket's frame. Players in causes are `PlayerSnapshot`s as of the event, so team, squad and seat are those at that moment.
+A loss (`Down`, `Death`, `VehicleLoss`, `FlagLoss`) has its own `frame` and `time`: for a soldier, when the status change was seen, which can be up to 2 frames before its ticket; for a vehicle, its `VehicleDestroyed`; for a flag, its capture's `FlagUpdate`; both in the ticket's frame. Players in causes are `PlayerSnapshot`s as of the event, so team, squad and seat are those at that moment.
 
 | Cause | Fields | Meaning |
 | --- | --- | --- |
 | `Down` | `victim`, `attacker`, `weapon`, `revivable` | a soldier going down. `attacker` and `weapon` come from the `Kill`, `None` without one. `weapon` is also `None` when the tracker wrote `'?'` (the game gave no weapon). `revivable` is False when killed outright |
 | `Death` | `victim`, `downer`, `disconnected` | a soldier gone for good. `downer` is the attacker of their `Down`, if known. A leaver has `disconnected=True` and the victim as of the frame before leaving |
 | `VehicleLoss` | `vehicle`, `attacker` | a vehicle of the team destroyed. `vehicle` is a `VehicleSnapshot` as of the loss: `name`, `type`, `team`, `occupants` (who was inside, each with their seat) and `last_driver` (the last player in seat 0, inside or not). `attacker` is who the game credits, `None` when it gave no one |
+| `FlagLoss` | `flag`, `capturing_team` | a flag the team held, captured by the enemy after neutralizing it. `flag` is the map's `ControlPointID` (`GameState.flag(id)` has its position). The delta is the observed one, bleed included: a flag's cost can be overridden per map, and the demo does not carry it. No cappers are named |
 | `Bleed` | - | drift on top of a traced ticket while the team bleeds. None are made yet |
 | `Unexplained` | `candidates` | a change no cause was traced to, with the players it may be |
 
@@ -50,19 +53,20 @@ An outright death gives a `Down(revivable=False)` and a `Death` in the same fram
 - Each soldier status change that costs a ticket waits for one: up to down, up to dead (two tickets), down to dead, and leaving while up or down. The ticket comes in the change's frame or up to 2 frames later; a loss still uncharged after that goes to `uncharged`.
 - A ticket right after a `Kill` is that victim's `Down`.
 - A ticket right after a `VehicleDestroyed` of its team's vehicle is that `VehicleLoss`. The entry gets the game's cost for the vehicle (`prd.ticket_cost`); bleed folded into the message is split off as drift. Wrecks and free vehicles (deployables, boats, parachutes) cost nothing and make no loss, nor does a vehicle that vanished from the engine without being destroyed (`Vehicle.vanished`).
+- A ticket right before the `FlagUpdate` of a capture is that `FlagLoss`, when the flag's `last_owner` (the team that held it before it went neutral) pays. A flag neutral at the start costs nothing on its first capture, and a flag won back costs nothing.
 - The team's other -1 tickets of a frame are charged to its uncharged losses when the counts match one to one; every -1 is interchangeable, so which ticket goes to whom does not matter. When the counts differ, nothing is guessed: each ticket is `Unexplained` with the waiting players as candidates, and those losses are never charged alone afterwards.
 - A ticket is final at the end of its frame, so entries come in ticket order (frame, then message) without sorting.
 - After a team reaches 0 tickets, the game plays on for about 5 s without taking any. Tickets later in the frame of the zero are still taken. Losses whose ticket could have fallen after that frame are left out of `uncharged`.
 
 ## Uncharged losses
 
-`Ledger.uncharged` lists the losses no ticket charged, oldest first, as `Uncharged`: soldiers whose wait ran out, and costed vehicles with no ticket right after their `VehicleDestroyed`. A loss is the same `Down`, `Death` or `VehicleLoss` that would be an entry's cause, so one `match` handles both. They are a sign something went off: the game takes no ticket only once the round is ending, and losses from that time are left out. The cut starts at the first `Tickets` at 0 or below; a round that ends by bleed writes no such message, so its last seconds are not cut. They are not entries, because they changed no ticket count.
+`Ledger.uncharged` lists the losses no ticket charged, oldest first, as `Uncharged`: soldiers whose wait ran out, costed vehicles with no ticket right after their `VehicleDestroyed`, and charged captures with no ticket right before their `FlagUpdate`. A loss is the same `Down`, `Death`, `VehicleLoss` or `FlagLoss` that would be an entry's cause, so one `match` handles both. They are a sign something went off: the game takes no ticket only once the round is ending, and losses from that time are left out. The cut starts at the first `Tickets` at 0 or below; a round that ends by bleed writes no such message, so its last seconds are not cut. They are not entries, because they changed no ticket count.
 
-`Uncharged` has `loss`, the `Down`, `Death` or `VehicleLoss`, and `candidate`: True when the loss was offered with others to an `Unexplained` ticket, which may have been its own.
+`Uncharged` has `loss`, the `Down`, `Death`, `VehicleLoss` or `FlagLoss`, and `candidate`: True when the loss was offered with others to an `Unexplained` ticket, which may have been its own.
 
 ## Not traced yet
 
-- Flag captures and other mode-specific changes are `Unexplained`.
+- Mode-specific changes (area attacks, insurgency caches, outposts) are `Unexplained`.
 - The loss of a vehicle nobody ever entered: the tracker never knew it and writes no message, so its ticket is `Unexplained`.
 - Who bleeds is not known yet (it needs the bleed flags), so no team is taken to bleed: drift on top of a traced ticket, soldier or vehicle, is `Unexplained`, and a ticket without its `Kill` counts as a soldier's only when it is exactly -1.
 - A down written with health 0 reads as dead, so its later death ticket is `Unexplained`.
