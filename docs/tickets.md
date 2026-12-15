@@ -35,7 +35,7 @@ Consequences:
 
 - A soldier who dies for good costs 2 tickets: down and final death. A revived soldier costs 1. A soldier killed without a wounded state (typically inside an exploding vehicle) costs both in the same moment.
 - The attacker never affects tickets. Enemy kills, teamkills and suicides charge the victim's team the same.
-- A vehicle loss charges the vehicle's team regardless of the attacker. Wrecks and soldiers are skipped. The type comes from the root vehicle template via `CONSTANTS.getVehicleType` (substring match on `vehicleTypeMap`).
+- A vehicle loss charges the vehicle's team regardless of the attacker. Wrecks and soldiers are skipped. Only the game's `VehicleDestroyed` event charges: a vehicle the engine deletes without it (the tracker writes its `VehicleDestroyed` at its own update, after the `PlayerUpdate`) costs nothing, while the Higgins boats on Omaha, which fire the event on despawn, cost theirs. The type comes from the root vehicle template via `CONSTANTS.getVehicleType` (substring match on `vehicleTypeMap`).
 - A flag costs tickets only on neutralize followed by capture by the same team. Per-flag overrides exist, so the ledger takes the amount from the observed delta, not from a constant.
 - Ticket bleed is applied by the engine through `setTicketChangePerSecond`, not `addTickets`. It produces no message and shows up only as drift between consecutive `Tickets` messages.
 - Tickets can rise in some modes (insurgency cache destroyed, `insurgency.py:403`). Ledger deltas are signed.

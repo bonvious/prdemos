@@ -18,4 +18,13 @@ for messages in state.advance():
 - `player.id` is the current slot, or the last one after leaving. Slots are reused by other players, so the id is not an identity. `state.player(id)` resolves a slot in the current frame's messages to whoever holds it now.
 - `player.status` says where the soldier is: `prd.Status.UP`, `DOWN` (can be revived), `DEAD` (spawn screen, after a death or before the first spawn) or `DISCONNECTED`. Trust it over `health`: the tracker writes health truncated, so a soldier up below 1 HP reads 0, and -2 for a man down.
 - A field the tracker never wrote holds the tracker's own default: 0 for team, squad, health and the score counters, `DEAD` for status.
+- `player.vehicle` is the live `Vehicle` the player is in, None on foot, with `seat_number` and `seat_name`. In a snapshot, `vehicle` is a `VehicleSeat`: the vehicle's id and the seat, never the live vehicle. The seat number is a kind, not an index: 0 driver or pilot, 1 a gun, cupola or UAV, 2 any other seat.
 - A departed player has no soldier, no vehicle and no squad, which the game does to a leaving player and the tracker doesn't write. Team and score counters stay as last written.
+
+## Vehicles
+
+- `state.vehicles` holds the vehicles in play now; `state.vehicle(id)` finds any vehicle of the round by id, destroyed ones included. The id is the tracker's counter: unique within the round, never reused, and what raw messages refer to.
+- The tracker knows a vehicle only once someone has entered it, or a deployable once it is built. A vehicle nobody entered is not in the state, and its loss writes no message.
+- A `Vehicle` is updated in place, like a `Player`: `name` (the root template, lowercased), `type` (the game's `VehicleType`, see `docs/api/vehicles.md`), `team`, `health` (as written: -1 a wreck), `occupants` (the `Player`s inside, in order of getting in) and `last_driver` (the last player in seat 0, kept after they get out).
+- `vehicle.destroyed` is the vehicle as of its `VehicleDestroyed` message, a frozen `VehicleSnapshot` with who was inside and their seats; None while in play. It is taken at the message because the frame's `PlayerUpdate`, written after it, already has the occupants out. The tracker writes the same message when it removes a vehicle without a destruction: a deployable taken down, or a vehicle that vanished from the engine, as on some despawns. `vehicle.vanished` is True for the latter: the tracker found it gone at its own update and wrote the message after the frame's `PlayerUpdate`, so no game event destroyed it and no ticket was taken.
+- `vehicle.snapshot()` gives a `VehicleSnapshot` at any moment: the vehicle's fields, its occupants and last driver as `PlayerSnapshot`s, and `is_wreck`.

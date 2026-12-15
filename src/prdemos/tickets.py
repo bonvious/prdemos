@@ -8,9 +8,9 @@ bleed drift yields two. Game rules: docs/tickets.md. Design:
 issues/2026-12-13_ticket-ledger/design.md.
 
 `ledger()` is the only door. Behind it `_TicketTracer` walks the round once,
-frame by frame, and charges each ticket to the soldier status change that cost
-it. Vehicles, flags and area attacks come later and stay `Unexplained` until
-then.
+frame by frame, and charges each ticket to the soldier status change or the
+vehicle loss that cost it. Flags and area attacks come later and stay
+`Unexplained` until then.
 """
 
 from collections.abc import Iterable
@@ -18,9 +18,10 @@ from dataclasses import dataclass
 from itertools import chain
 from pathlib import Path
 
-from prdemos._game_state import GameState, PlayerSnapshot, Status
-from prdemos._messages import Kill, Message, ServerDetails, Tickets
+from prdemos._game_state import GameState, PlayerSnapshot, Status, VehicleSnapshot
+from prdemos._messages import Kill, Message, ServerDetails, Tickets, VehicleDestroyed
 from prdemos._reader import read
+from prdemos._vehicles import ticket_cost
 
 __all__ = [
     "Bleed",
@@ -30,6 +31,7 @@ __all__ = [
     "Ledger",
     "Uncharged",
     "Unexplained",
+    "VehicleLoss",
     "ledger",
 ]
 
@@ -72,6 +74,21 @@ class Death:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class VehicleLoss:
+    """A vehicle of the team destroyed: the game's `VehicleDestroyed`.
+
+    Everyone inside dies outright, so each occupant also has a `Down` and a
+    `Death` of their own in the same frame.
+    """
+
+    frame: int  # the VehicleDestroyed message's
+    time: float  # seconds since the first message of the demo, staging included
+    # As of the loss: occupants with their seats, and the last driver
+    vehicle: VehicleSnapshot
+    attacker: PlayerSnapshot | None  # who destroyed it; None when the game gave no one
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Bleed:
     """Drift on top of an explained ticket change while the team bleeds.
 
@@ -101,18 +118,18 @@ class Entry:
     team: int  # team whose tickets changed: 1 = opfor, 2 = blufor (see ServerDetails)
     delta: int  # signed change, negative for a loss
     remaining: int  # the team's tickets after the change, clamped at 0
-    cause: Down | Death | Bleed | Unexplained
+    cause: Down | Death | VehicleLoss | Bleed | Unexplained
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Uncharged:
-    """A soldier loss no ticket charged: a sign something went off.
+    """A loss no ticket charged: a sign something went off.
 
     The game takes no ticket once a team hits 0, so losses that may fall in
     that time are left out. Not an entry: it changed no ticket count.
     """
 
-    loss: Down | Death
+    loss: Down | Death | VehicleLoss
     candidate: bool  # offered with others to an `Unexplained`, maybe its ticket
 
 
@@ -158,7 +175,7 @@ class _Pending:
         return self.loss.victim.nick
 
 
-type _Cause = Down | Death | Bleed | Unexplained
+type _Cause = Down | Death | VehicleLoss | Bleed | Unexplained
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -171,6 +188,7 @@ class _TicketChange:
     before: int  # clamped at 0
     after: int  # clamped at 0
     killed: str | None  # nick of the victim of the Kill written right before
+    vehicle: VehicleLoss | None  # the team's vehicle loss written right before
 
     @property
     def delta(self) -> int:
@@ -205,6 +223,7 @@ class _TicketTracer:
         self._pending: list[_Pending] = []  # oldest first
         self._entries: list[Entry] = []
         self._expired: list[_Pending] = []  # losses no ticket charged
+        self._lost_vehicles: list[VehicleLoss] = []  # vehicle losses no ticket charged
         # Frame of the first Tickets at 0 or below: the round is ending, and
         # the game takes no ticket after it (docs/tickets.md, Round end)
         self._ending: int | None = None
@@ -224,13 +243,19 @@ class _TicketTracer:
             self._charge(tickets)
             self._expire()
         self._expired.extend(self._pending)  # no ticket comes after the last frame
+        uncharged = [
+            Uncharged(loss=p.loss, candidate=p.shared)
+            for p in self._expired
+            if not self._maybe_free(p.loss.frame + TICKET_WAIT_FRAMES)
+        ]
+        uncharged += (
+            Uncharged(loss=v, candidate=False)
+            for v in self._lost_vehicles
+            if not self._maybe_free(v.frame)
+        )
         return Ledger(
             entries=tuple(self._entries),
-            uncharged=tuple(
-                Uncharged(loss=p.loss, candidate=p.shared)
-                for p in self._expired
-                if not self._maybe_free(p)
-            ),
+            uncharged=tuple(sorted(uncharged, key=lambda u: u.loss.frame)),
         )
 
     def _read(
@@ -238,13 +263,23 @@ class _TicketTracer:
     ) -> tuple[list[_TicketChange], dict[str, Kill]]:
         """The frame's tickets in message order, and its Kills by victim nick.
 
-        Pairing by message order is decided here, while the order is at hand.
+        Pairing by message order is decided here, while the order is at hand:
+        a ticket right after a Kill or a vehicle loss of its team. A costed
+        vehicle loss with no ticket right after it is kept as uncharged.
         """
         tickets: list[_TicketChange] = []
         kills: dict[str, Kill] = {}
         previous: Message | None = None
+        vehicle: VehicleLoss | None = None  # the loss right before, still unpaired
         for message in messages:
+            if vehicle is not None and not (
+                isinstance(message, Tickets) and message.team == vehicle.vehicle.team
+            ):
+                self._lost_vehicles.append(vehicle)
+                vehicle = None
             match message:
+                case VehicleDestroyed():
+                    vehicle = self._vehicle_loss(message)
                 case Kill(victim=slot):
                     victim = self._state.player(slot)
                     if victim is not None:
@@ -261,11 +296,38 @@ class _TicketTracer:
                             before=self._remaining[team],
                             after=after,
                             killed=self._kill_victim(previous, team),
+                            vehicle=vehicle,
                         )
                     )
                     self._remaining[team] = after
+                    vehicle = None
             previous = message
+        if vehicle is not None:
+            self._lost_vehicles.append(vehicle)
         return tickets, kills
+
+    def _vehicle_loss(self, message: VehicleDestroyed) -> VehicleLoss | None:
+        """The loss a `VehicleDestroyed` makes, if the game charges for it.
+
+        The game charges a team's vehicle that is no wreck and has a cost
+        (`onVehicleDestroyedTicket`, realitygamemode.py:212). A vehicle that
+        vanished was not destroyed, so it costs nothing.
+        """
+        v = self._state.vehicle(message.id)
+        if v is None or v.destroyed is None or v.vanished:
+            return None
+        lost = v.destroyed
+        if lost.team not in (1, 2) or lost.is_wreck or not ticket_cost(lost.name):
+            return None
+        attacker = (
+            self._state.player(message.killer) if message.is_killer_known else None
+        )
+        return VehicleLoss(
+            frame=self._state.frame,
+            time=self._state.time,
+            vehicle=lost,
+            attacker=attacker.snapshot() if attacker else None,
+        )
 
     def _kill_victim(self, previous: Message | None, team: int) -> str | None:
         """Nick of the victim of a Kill written right before a team's ticket.
@@ -361,6 +423,7 @@ class _TicketTracer:
             if down is not None:
                 charged[i] = down
                 self._pending.remove(down)
+        vehicles = {i for i, t in enumerate(tickets) if t.vehicle is not None}
         candidates: dict[int, tuple[PlayerSnapshot, ...]] = {}
         for team in (1, 2):
             # A soldier ticket without its Kill is exactly -1: a bigger loss
@@ -368,12 +431,17 @@ class _TicketTracer:
             lone = [
                 i
                 for i, t in enumerate(tickets)
-                if t.team == team and i not in charged and t.delta == -1
+                if t.team == team
+                and i not in charged
+                and i not in vehicles
+                and t.delta == -1
             ]
             self._pair_lone(lone, team, charged, candidates)
         for i, t in enumerate(tickets):
             if i in charged:
-                self._emit_charged(t, charged[i].loss)
+                self._emit_charged(t, charged[i].loss, -1)
+            elif t.vehicle is not None:
+                self._emit_charged(t, t.vehicle, ticket_cost(t.vehicle.vehicle.name))
             else:
                 cause = Unexplained(candidates=candidates.get(i, ()))
                 self._entries.append(t.entry(t.delta, t.after, cause))
@@ -413,26 +481,32 @@ class _TicketTracer:
             None,
         )
 
-    def _emit_charged(self, t: _TicketChange, loss: Down | Death) -> None:
+    def _emit_charged(
+        self, t: _TicketChange, loss: Down | Death | VehicleLoss, cost: int
+    ) -> None:
         """The loss's entry, after any drift folded into the same message.
 
-        A soldier costs 1, or what the team had left. Drift is `Unexplained`:
-        who bleeds is not known yet.
+        A loss costs the game's cost (1 for a soldier, the table's for a
+        vehicle), or what the team had left. Bleed folds into the message,
+        so the rest is drift, `Unexplained` while who bleeds is not known. A
+        change smaller than the cost is no bleed: the whole change goes to
+        the loss, for the check to report.
         """
-        cost = max(-1, -t.before)
+        cost = max(cost, -t.before)
         drift = t.delta - cost
+        if drift > 0:
+            cost, drift = t.delta, 0
         if drift:
             self._entries.append(t.entry(drift, t.before + drift, Unexplained()))
         self._entries.append(t.entry(cost, t.after, loss))
 
-    def _maybe_free(self, p: _Pending) -> bool:
-        """Whether a loss's ticket could have fallen after the round began ending.
+    def _maybe_free(self, last: int) -> bool:
+        """Whether a loss whose ticket was due by frame `last` may have been free.
 
         Tickets later in the ending frame are still taken, so a loss whose
         whole wait lies within it or before it was owed a ticket.
         """
-        frame = p.loss.frame
-        return self._ending is not None and frame + TICKET_WAIT_FRAMES > self._ending
+        return self._ending is not None and last > self._ending
 
     def _expire(self) -> None:
         """Drop losses whose last frame to be charged in has passed."""

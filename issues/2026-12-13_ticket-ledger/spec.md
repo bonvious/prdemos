@@ -33,7 +33,7 @@ Every ticket change in the demo appears in the ledger exactly once. What can't b
 12. As an AAR writer, I want final deaths (bleed-out, give-up, finished off) detected even when the player never respawns, so that end-of-round losses are counted.
 13. As an AAR writer, I want a final death to record who downed the player, so that a reading matching the game's own credit is possible.
 14. As an AAR writer, I want soldiers killed outright (for example inside an exploding vehicle) to show both tickets, with the down marked as not revivable, so that vehicle deaths aren't undercounted and revive rates aren't skewed.
-15. As an AAR writer, I want vehicle losses charged with the observed ticket amount, so that map-specific or config-specific costs are correct.
+15. As an AAR writer, I want vehicle losses charged with the game's cost for the vehicle and any bleed folded into the same ticket split off, so that vehicle sums are not inflated by bleed. Custom server costs are not supported (changed 2026-12-15 from the observed amount, which holds the bleed).
 16. As an AAR writer, I want every occupant with their seat recorded at the moment of loss, so that a driver-only, crew-based or whole-vehicle reading is possible.
 17. As an AAR writer, I want vehicle losses to record the shooter, so that a reading matching the game's kill credit is possible.
 18. As an AAR writer, I want flag captures recorded with the observed ticket amount, so that per-flag ticket overrides are respected.

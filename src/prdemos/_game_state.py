@@ -21,18 +21,26 @@ from prdemos._messages import (
     PlayerUpdateRecord,
     PlayerVehicle,
     Ticks,
+    VehicleAdd,
+    VehicleDestroyed,
+    VehicleUpdate,
+    VehicleUpdateRecord,
 )
+from prdemos._vehicles import VehicleType, vehicle_type
 
 _DOWN_HEALTH = -2  # the tracker writes it for a man down (damage outside 0-100)
+_WRECK_HEALTH = -1  # the tracker writes it for a vehicle that is a wreck
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class VehicleSeat:
     """The vehicle a player is in, and their seat in it."""
 
-    id: int  # vehicle id in the current frame
+    id: int  # the vehicle's id, unique within the round
+    # A seat kind, not an index (`getPositionInVehicle`, realityvehicles.py:877):
+    # 0 the root object (driver or pilot), 1 a gun, cupola or UAV, 2 any other
     seat_number: int
-    seat_name: str
+    seat_name: str  # the seat's template name
 
 
 class Status(StrEnum):
@@ -92,7 +100,9 @@ class Player(_Named):
     # As written, so trust `status` instead: 0-100 truncated (an up soldier
     # below 1 HP reads 0), -2 down, 0 no soldier, -128 the game gave no value
     health: int = 0
-    vehicle: VehicleSeat | None = None  # None = on foot
+    vehicle: Vehicle | None = None  # None = on foot
+    seat_number: int | None = None  # set with `vehicle`; see `VehicleSeat`
+    seat_name: str | None = None  # set with `vehicle`
     # The game's own counters, restored by the game when a player reconnects
     score: int = 0
     teamwork_score: int = 0
@@ -119,13 +129,20 @@ class Player(_Named):
                 is_squad_leader=self.is_squad_leader,
                 status=self.status,
                 health=self.health,
-                vehicle=self.vehicle,
+                vehicle=self._vehicle_seat(),
                 score=self.score,
                 teamwork_score=self.teamwork_score,
                 kills=self.kills,
                 deaths=self.deaths,
             )
         return self._snapshot
+
+    def _vehicle_seat(self) -> VehicleSeat | None:
+        if self.vehicle is None or self.seat_number is None or self.seat_name is None:
+            return None
+        return VehicleSeat(
+            id=self.vehicle.id, seat_number=self.seat_number, seat_name=self.seat_name
+        )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -134,7 +151,8 @@ class PlayerSnapshot(_Named):
 
     Taken with `Player.snapshot()`. Holds what was true of the player then,
     so it stays true to its moment whatever the player does later. The
-    fields are the `Player`'s; see there.
+    fields are the `Player`'s; see there. The vehicle is its id and the
+    seat, never the live `Vehicle`.
     """
 
     id: int
@@ -155,6 +173,79 @@ class PlayerSnapshot(_Named):
 _UNSET = object()  # no value yet: a field set for the first time
 
 
+@dataclass(slots=True, eq=False, kw_only=True)
+class Vehicle:
+    """A vehicle of the round, updated in place every frame.
+
+    The tracker knows a vehicle only once someone has entered it, or a
+    deployable once it is built (docs/internals/facts.md). Identity is the
+    id: the tracker's counter, unique within the round and never reused.
+    Read-only for consumers: `GameState` writes it.
+    """
+
+    id: int
+    name: str  # root template name, lowercased: `us_tnk_m1a2`
+    team: int = 0  # 1 or 2; set by the tracker's first update
+    health: int = 0  # as written: -1 a wreck, -128 the game gave no value
+    last_driver: Player | None = None  # last player in seat 0, kept after they leave
+    # The vehicle as of its `VehicleDestroyed` message, who was inside included;
+    # None while in play. The tracker also writes the message when a vehicle
+    # is removed without being destroyed, such as a deployable taken down
+    destroyed: VehicleSnapshot | None = None
+    # Gone from the engine without a destruction, as on some despawns: the
+    # tracker noticed at its update and wrote `VehicleDestroyed` then, after
+    # the frame's `PlayerUpdate` (`sendDiff`, realitytracker.py:867-877, 1606).
+    # The game takes no ticket for it
+    vanished: bool = False
+    _occupants: list[Player] = field(default_factory=list, repr=False)
+
+    @property
+    def type(self) -> VehicleType:
+        """The game's type of the vehicle, from its template name."""
+        return vehicle_type(self.name)
+
+    @property
+    def occupants(self) -> tuple[Player, ...]:
+        """Players inside now, in order of getting in. Their seats are on them."""
+        return tuple(self._occupants)
+
+    def snapshot(self) -> VehicleSnapshot:
+        """The vehicle as of now, frozen, with who is inside."""
+        return VehicleSnapshot(
+            id=self.id,
+            name=self.name,
+            team=self.team,
+            health=self.health,
+            occupants=tuple(p.snapshot() for p in self._occupants),
+            last_driver=self.last_driver.snapshot() if self.last_driver else None,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class VehicleSnapshot:
+    """A vehicle as of one moment, with who was inside: a value that never changes.
+
+    Taken with `Vehicle.snapshot()`. The fields are the `Vehicle`'s; see there.
+    """
+
+    id: int
+    name: str
+    team: int
+    health: int
+    occupants: tuple[PlayerSnapshot, ...]  # each with their seat
+    last_driver: PlayerSnapshot | None
+
+    @property
+    def type(self) -> VehicleType:
+        """The game's type of the vehicle, from its template name."""
+        return vehicle_type(self.name)
+
+    @property
+    def is_wreck(self) -> bool:
+        """A wreck costs no ticket when destroyed (`realitygamemode.py:213`)."""
+        return self.health == _WRECK_HEALTH
+
+
 class GameState:
     """The state of a round as of the current frame.
 
@@ -171,6 +262,8 @@ class GameState:
         self.time = 0.0  # seconds since the first message of the demo
         self._players: dict[int, Player] = {}  # slot id -> current holder
         self._everyone: dict[str, Player] = {}  # nick -> player, departed included
+        self._vehicles: dict[int, Vehicle] = {}  # id -> vehicle, destroyed included
+        self._players_updated = False  # this frame's PlayerUpdate has come
 
     @property
     def players(self) -> tuple[Player, ...]:
@@ -193,6 +286,15 @@ class GameState:
         """
         return self._players.get(id)
 
+    @property
+    def vehicles(self) -> tuple[Vehicle, ...]:
+        """Vehicles in play now: known to the tracker and not destroyed."""
+        return tuple(v for v in self._vehicles.values() if v.destroyed is None)
+
+    def vehicle(self, id: int) -> Vehicle | None:  # noqa: A002 - matches the message field name
+        """The vehicle with this id, destroyed ones included; None if never seen."""
+        return self._vehicles.get(id)
+
     def advance(self) -> Iterator[tuple[Message, ...]]:
         """Yield each step's messages, the closing Ticks excluded.
 
@@ -205,6 +307,7 @@ class GameState:
             if isinstance(msg, Ticks):
                 yield tuple(pending)
                 pending = []
+                self._players_updated = False
                 self.frame += 1
                 self._elapsed_ticks += msg.ticks
                 self.time = self._elapsed_ticks * TICKS_UNIT_SECONDS
@@ -223,14 +326,62 @@ class GameState:
                 if p is not None:
                     _leave(p)
             case PlayerUpdate(players=records):
-                for r in records:
-                    p = self._players.get(r.id)
-                    if (
-                        p is not None
-                    ):  # an update for a slot never added has no one to go to
-                        _update(p, r)
+                self._update_players(records)
+                self._players_updated = True
+            case VehicleAdd(id=vid, name=name):
+                self._vehicles.setdefault(vid, Vehicle(id=vid, name=name.lower()))
+            case VehicleUpdate(vehicles=records):
+                self._update_vehicles(records)
+            case VehicleDestroyed(id=vid):
+                self._destroy(vid)
             case _:
                 pass
+
+    def _update_players(self, records: list[PlayerUpdateRecord]) -> None:
+        for r in records:
+            p = self._players.get(r.id)
+            if p is None:
+                continue  # a slot never added has no one to go to
+            _update(p, r)
+            if r.vehicle is not None:
+                self._seat(p, r.vehicle)
+
+    def _update_vehicles(self, records: list[VehicleUpdateRecord]) -> None:
+        for r in records:
+            v = self._vehicles.get(r.id)
+            if v is None:
+                continue  # the tracker updates only vehicles it added
+            if r.team is not None:
+                v.team = r.team
+            if r.health is not None:
+                v.health = r.health
+
+    def _destroy(self, vid: int) -> None:
+        """Keep the vehicle as of its `VehicleDestroyed`, who was inside included.
+
+        Events come before the frame's `PlayerUpdate`, so the occupants are
+        still seated here, and out once the frame's update applies
+        (docs/internals/facts.md). One written after that update comes from
+        the tracker's own update: the vehicle vanished. A frame with no
+        `PlayerUpdate` can't tell, so its removals read as destructions.
+        """
+        v = self._vehicles.get(vid)
+        if v is not None and v.destroyed is None:
+            v.destroyed = v.snapshot()
+            v.vanished = self._players_updated
+
+    def _seat(self, p: Player, seat: PlayerVehicle) -> None:
+        """Move a player to the vehicle and seat an update writes, both sides."""
+        vehicle = None
+        if seat.id >= 0:  # negative: out of any vehicle
+            vehicle = self._vehicles.get(seat.id)
+            if vehicle is None:
+                msg = f"{p.name!r} seated in vehicle {seat.id}, never added"
+                raise ValueError(msg)
+            if seat.seat_number is None or seat.seat_name is None:
+                msg = f"vehicle {seat.id} without a seat: a parser bug"
+                raise ValueError(msg)
+        _move(p, vehicle, seat.seat_number, seat.seat_name)
 
     def _join(self, slot: int, name: str, player_hash: str | None) -> Player:
         """A new player, or the same `Player` back from a reconnect.
@@ -262,7 +413,7 @@ def _leave(p: Player) -> None:
     """
     p.status = Status.DISCONNECTED
     p.health = 0
-    p.vehicle = None
+    _move(p, None, None, None)
     p.squad = 0
     p.is_squad_leader = False
 
@@ -272,7 +423,8 @@ def _update(p: Player, r: PlayerUpdateRecord) -> None:
 
     Most records carry only fields the player doesn't hold (position, ping).
     Status comes from the alive flag and health together, so it is worked
-    out before health changes.
+    out before health changes. The vehicle is `GameState._seat`'s: it needs
+    the vehicles.
     """
     if r.is_alive is not None or r.health is not None:
         up = p.status is Status.UP if r.is_alive is None else r.is_alive
@@ -285,8 +437,6 @@ def _update(p: Player, r: PlayerUpdateRecord) -> None:
         p.squad = r.squad
     if r.is_squad_leader is not None:
         p.is_squad_leader = r.is_squad_leader
-    if r.vehicle is not None:
-        p.vehicle = _vehicle_seat(r.vehicle)
     if r.score is not None:
         p.score = r.score
     if r.teamwork_score is not None:
@@ -304,11 +454,16 @@ def _status(*, up: bool, health: int) -> Status:
     return Status.DOWN if health == _DOWN_HEALTH else Status.DEAD
 
 
-def _vehicle_seat(v: PlayerVehicle) -> VehicleSeat | None:
-    """None for a negative id: out of any vehicle."""
-    if v.id < 0:
-        return None
-    if v.seat_number is None or v.seat_name is None:
-        msg = f"vehicle {v.id} without a seat: a parser bug"
-        raise ValueError(msg)
-    return VehicleSeat(id=v.id, seat_number=v.seat_number, seat_name=v.seat_name)
+def _move(
+    p: Player, vehicle: Vehicle | None, number: int | None, name: str | None
+) -> None:
+    """Seat a player in a vehicle, or none, keeping both sides in step."""
+    if p.vehicle is not None:
+        p.vehicle._occupants.remove(p)  # noqa: SLF001 - GameState writes vehicles
+    p.vehicle = vehicle
+    p.seat_number = number if vehicle else None
+    p.seat_name = name if vehicle else None
+    if vehicle is not None:
+        vehicle._occupants.append(p)  # noqa: SLF001 - GameState writes vehicles
+        if number == 0:
+            vehicle.last_driver = p

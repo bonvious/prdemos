@@ -4,7 +4,14 @@ from dataclasses import fields
 
 import pytest
 
-from prdemos import GameState, Player, PlayerSnapshot, Status, VehicleSeat
+from prdemos import (
+    GameState,
+    Player,
+    PlayerSnapshot,
+    Status,
+    Vehicle,
+    VehicleSeat,
+)
 from prdemos._messages import (
     Kill,
     MapInfo,
@@ -14,12 +21,25 @@ from prdemos._messages import (
     PlayerRemove,
     PlayerUpdate,
     PlayerUpdateRecord,
+    PlayerVehicle,
     ServerDetails,
     TicketsTeam1,
     TicketsTeam2,
     Ticks,
+    VehicleAdd,
+    VehicleDestroyed,
+    VehicleUpdate,
+    VehicleUpdateRecord,
 )
-from prdemos.tickets import Death, Down, Entry, Ledger, Unexplained, ledger
+from prdemos.tickets import (
+    Death,
+    Down,
+    Entry,
+    Ledger,
+    Unexplained,
+    VehicleLoss,
+    ledger,
+)
 
 
 def server_details(tickets1: int = 300, tickets2: int = 200) -> ServerDetails:
@@ -159,7 +179,8 @@ class TestNicks:
 class TestSnapshot:
     def test_snapshot_holds_every_field_of_the_player(self):
         # The two classes list the fields apart, so they must not drift.
-        # Every field is off its default, so a field left out shows.
+        # Every field is off its default, so a field left out shows. The
+        # live vehicle and seat become one `VehicleSeat` in the snapshot.
         a = Player(
             id=3,
             name="TAG a",
@@ -169,16 +190,20 @@ class TestSnapshot:
             is_squad_leader=True,
             status=Status.DOWN,
             health=-2,
-            vehicle=VehicleSeat(id=9, seat_number=1, seat_name="gunner"),
+            vehicle=Vehicle(id=9, name="us_tnk_m1a2"),
+            seat_number=1,
+            seat_name="gunner",
             score=40,
             teamwork_score=7,
             kills=5,
             deaths=2,
         )
         live = {f.name for f in fields(Player) if f.init}
-        assert live == {f.name for f in fields(PlayerSnapshot)}
+        same = live - {"vehicle", "seat_number", "seat_name"}
+        assert same | {"vehicle"} == {f.name for f in fields(PlayerSnapshot)}
         snap = a.snapshot()
-        assert {n: getattr(snap, n) for n in live} == {n: getattr(a, n) for n in live}
+        assert {n: getattr(snap, n) for n in same} == {n: getattr(a, n) for n in same}
+        assert snap.vehicle == VehicleSeat(id=9, seat_number=1, seat_name="gunner")
 
     def test_a_kept_snapshot_stays_true_to_its_moment(self):
         a = Player(id=3, name=" a", hash=None, team=1)
@@ -186,6 +211,81 @@ class TestSnapshot:
         assert a.snapshot() is before  # nothing changed: no new object
         a.team = 2
         assert (before.team, a.snapshot().team) == (1, 2)
+
+
+def enters(slot: int, vid: int, seat: int, name: str = "seat") -> PlayerUpdate:
+    vehicle = PlayerVehicle(id=vid, seat_number=seat, seat_name=name)
+    return PlayerUpdate(players=[PlayerUpdateRecord(id=slot, vehicle=vehicle)])
+
+
+def gets_out(slot: int) -> PlayerUpdate:
+    return PlayerUpdate(
+        players=[PlayerUpdateRecord(id=slot, vehicle=PlayerVehicle(id=-1))]
+    )
+
+
+TANK = VehicleAdd(id=7, name="US_TNK_M1A2", max_health=1000)
+IN_TANK = [enters(3, 7, 0), enters(4, 7, 1)]  # a drives, b guns
+
+
+class TestVehicles:
+    def test_seats_link_both_sides(self):
+        state = walk([joins(3, "a"), joins(4, "b"), TANK, *IN_TANK])
+        a, b = state.players
+        (tank,) = state.vehicles
+        assert (tank.name, tank.occupants, a.vehicle, b.vehicle) == (
+            "us_tnk_m1a2",
+            (a, b),
+            tank,
+            tank,
+        )
+        assert a.snapshot().vehicle == VehicleSeat(
+            id=7, seat_number=0, seat_name="seat"
+        )
+
+    def test_getting_out_or_leaving_unseats_and_the_driver_is_kept(self):
+        state = walk(
+            [
+                joins(3, "a"),
+                joins(4, "b"),
+                TANK,
+                *IN_TANK,
+                gets_out(3),
+                PlayerRemove(id=4),
+            ]
+        )
+        a, b = state.everyone
+        (tank,) = state.vehicles
+        assert (tank.occupants, a.vehicle, b.vehicle) == ((), None, None)
+        assert tank.last_driver is a
+
+    def test_destroyed_keeps_who_was_inside_at_the_message(self):
+        # The frame's update unseats them after the event, as the tracker writes it
+        state = walk(
+            [
+                joins(3, "a"),
+                TANK,
+                VehicleUpdate(vehicles=[VehicleUpdateRecord(id=7, team=2)]),
+                enters(3, 7, 0, "driver"),
+                Ticks(ticks=1),
+                VehicleDestroyed(id=7, is_killer_known=False, killer=0),
+                gets_out(3),
+            ]
+        )
+        assert state.vehicles == ()
+        tank = state.vehicle(7)
+        assert tank is not None
+        assert tank.destroyed is not None
+        (inside,) = tank.destroyed.occupants
+        assert (inside.nick, inside.vehicle) == (
+            "a",
+            VehicleSeat(id=7, seat_number=0, seat_name="driver"),
+        )
+        assert (tank.destroyed.team, tank.occupants) == (2, ())
+
+    def test_a_seat_in_a_vehicle_never_added_fails_loudly(self):
+        with pytest.raises(ValueError, match="never added"):
+            walk([joins(3, "a"), enters(3, 7, 0)])
 
 
 class TestLedger:
@@ -271,9 +371,18 @@ def rows(entries: tuple[Entry, ...]) -> list[tuple]:
                 out.append((*head, v.nick, a.nick if a else None, w, r))
             case Death(victim=v, downer=d, disconnected=x):
                 out.append((*head, v.nick, d.nick if d else None, x))
+            case VehicleLoss(vehicle=v, attacker=a):
+                inside = tuple(p.nick for p in v.occupants)
+                driver = v.last_driver.nick if v.last_driver else None
+                out.append((*head, v.name, a.nick if a else None, inside, driver))
             case Unexplained(candidates=c):
                 out.append((*head, tuple(p.nick for p in c)))
     return out
+
+
+def who(loss: Down | Death | VehicleLoss) -> str:
+    """A loss's victim, or its vehicle's name."""
+    return loss.vehicle.name if isinstance(loss, VehicleLoss) else loss.victim.nick
 
 
 class TestSoldierTickets:
@@ -379,7 +488,7 @@ class TestSoldierTickets:
             ("Unexplained", 1, -1, 299, ("a", "c")),
             ("Unexplained", 2, -1, 298, ("a", "c")),
         ]
-        assert [(u.loss.victim.nick, u.candidate) for u in result.uncharged] == [
+        assert [(who(u.loss), u.candidate) for u in result.uncharged] == [
             ("a", True),
             ("c", True),
         ]
@@ -428,6 +537,96 @@ class TestSoldierTickets:
         frames[3] += [kill(A), TicketsTeam1(tickets=0), downed(A)]
         result = play(*frames, tickets1=1)
         assert rows(result.entries) == [("Down", 4, -1, 0, "a", "b", "rifle", True)]
-        assert [u.loss.victim.nick for u in result.uncharged] == (
-            ["c"] if listed else []
+        assert [who(u.loss) for u in result.uncharged] == (["c"] if listed else [])
+
+
+# A team 1 tank, id 7, for the vehicle tests: "a" drives, "c" guns.
+TANK_IN_PLAY = [
+    TANK,
+    VehicleUpdate(vehicles=[VehicleUpdateRecord(id=7, team=1, health=1000)]),
+    enters(A, 7, 0),
+    enters(C, 7, 1),
+]
+
+
+def destroyed(killer: int | None = B) -> VehicleDestroyed:
+    known = killer is not None
+    return VehicleDestroyed(id=7, is_killer_known=known, killer=killer or 0)
+
+
+def dies_inside(slot: int) -> PlayerUpdate:
+    """Outright death, and out of the vehicle in the same update."""
+    record = PlayerUpdateRecord(
+        id=slot, is_alive=False, health=0, vehicle=PlayerVehicle(id=-1)
+    )
+    return PlayerUpdate(players=[record])
+
+
+class TestVehicleTickets:
+    def test_vehicle_loss_and_its_casualties(self):
+        # The vehicle's ticket comes right after its message; each occupant
+        # dies outright, a Down after their Kill and a Death.
+        result = play(
+            TANK_IN_PLAY,
+            [
+                destroyed(),
+                TicketsTeam1(tickets=290),
+                kill(A, "tank_shell"),
+                TicketsTeam1(tickets=289),
+                kill(C, "tank_shell"),
+                TicketsTeam1(tickets=288),
+                TicketsTeam1(tickets=287),
+                TicketsTeam1(tickets=286),
+                dies_inside(A),
+                dies_inside(C),
+            ],
         )
+        assert rows(result.entries) == [
+            ("VehicleLoss", 2, -10, 290, "us_tnk_m1a2", "b", ("a", "c"), "a"),
+            ("Down", 2, -1, 289, "a", "b", "tank_shell", False),
+            ("Down", 2, -1, 288, "c", "b", "tank_shell", False),
+            ("Death", 2, -1, 287, "a", "b", False),
+            ("Death", 2, -1, 286, "c", "b", False),
+        ]
+        assert result.uncharged == ()
+
+    def test_an_empty_vehicle_names_its_last_driver(self):
+        result = play(
+            TANK_IN_PLAY,
+            [gets_out(A), gets_out(C)],
+            [destroyed(killer=None), TicketsTeam1(tickets=290)],
+        )
+        assert rows(result.entries) == [
+            ("VehicleLoss", 3, -10, 290, "us_tnk_m1a2", None, (), "a")
+        ]
+
+    def test_wrecks_and_free_vehicles_cost_nothing(self):
+        wreck = VehicleUpdate(vehicles=[VehicleUpdateRecord(id=7, health=-1)])
+        rib = VehicleAdd(id=8, name="boat_rib_gpmg_m240b", max_health=100)
+        result = play(
+            [*TANK_IN_PLAY, rib, enters(B, 8, 0)],
+            [wreck],
+            [destroyed(), VehicleDestroyed(id=8, is_killer_known=False, killer=0)],
+        )
+        assert (result.entries, result.uncharged) == ((), ())
+
+    def test_a_vehicle_vanished_at_the_tracker_update_costs_nothing(self):
+        # Written after the frame's PlayerUpdate: the tracker's own removal
+        result = play(TANK_IN_PLAY, [gets_out(A), destroyed(killer=None)])
+        assert (result.entries, result.uncharged) == ((), ())
+
+    def test_a_costed_loss_with_no_ticket_is_uncharged(self):
+        result = play(TANK_IN_PLAY, [destroyed()])
+        assert result.entries == ()
+        (u,) = result.uncharged
+        assert (who(u.loss), u.loss.frame, u.candidate) == ("us_tnk_m1a2", 2, False)
+
+    def test_drift_on_a_vehicle_ticket_is_split_off(self):
+        # Bleed folds into the message; the table cost goes to the vehicle.
+        result = play(TANK_IN_PLAY, [destroyed(), TicketsTeam1(tickets=288)])
+        assert [
+            (type(e.cause).__name__, e.delta, e.remaining) for e in result.entries
+        ] == [
+            ("Unexplained", -2, 298),
+            ("VehicleLoss", -10, 288),
+        ]

@@ -52,7 +52,7 @@ for messages in state.advance():
 
 ### Ticket ledger (in development)
 
-`prdemos.tickets.ledger(demo)` explains every ticket change of a round as a typed entry: who went down, who died, what is still unexplained. Details: [docs/api/tickets.md](docs/api/tickets.md).
+`prdemos.tickets.ledger(demo)` explains every ticket change of a round as a typed entry: who went down, who died, which vehicles were lost, what is still unexplained. Details: [docs/api/tickets.md](docs/api/tickets.md).
 
 ```python
 from prdemos import tickets

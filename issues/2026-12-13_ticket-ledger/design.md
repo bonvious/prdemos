@@ -33,7 +33,7 @@ Decided 2026-12-15 in `issues/2026-12-14_grill_ledger-mechanism.md`, with the al
 | up to dead, -1 and -1 | `Down(revivable=False)` and `Death` |
 | down to dead, -1, ticket in the change's frame or up to 2 frames later | `Death`, with who downed them |
 | up or down to disconnected, -1 | `Death(disconnected=True)`, with who downed them if down |
-| `VehicleDestroyed` of that team's vehicle | `VehicleLoss` |
+| `VehicleDestroyed` of that team's costed vehicle, ticket right after it | `VehicleLoss`, charged the table cost; the rest of the delta is drift |
 | `FlagUpdate`: that team's flag taken | `FlagLoss` |
 | residual on top of an explained message while the team bleeds | `Bleed` |
 | nothing | `Unexplained`, with team and candidates |
@@ -53,7 +53,7 @@ An `Entry` holds the ticket change and its `cause`; one class per cause. All `@d
 class Entry:            frame, time, team, delta, remaining, cause
 class Down:             frame, time, victim, attacker, weapon, revivable
 class Death:            frame, time, victim, downer, disconnected
-class VehicleLoss:      vehicle, attacker, casualties, last_driver
+class VehicleLoss:      frame, time, vehicle, attacker
 class FlagLoss:         flag, capturing_team
 class Bleed:            -
 class Unexplained:      candidates
@@ -61,12 +61,14 @@ class Uncharged:        loss, candidate
 ```
 
 - `frame` is the number of `Ticks` messages seen; `time` is seconds since round start. The word "tick" is avoided because prdemos uses it for both the 0.04 s unit and the snapshot.
-- Players in entries (`victim`, `attacker`, `downer`, `casualties`, `last_driver`, `candidates`) are `PlayerSnapshot`s taken at capture with `player.snapshot()`, so the type says it is a moment and nothing can change it later. The live `Player` would change under the entry and, once players link to live vehicles, drag in the vehicle and the other occupants. States are with team and squad as of the event, so analyses can sum by squad and tell own goals from enemy action.
-- `casualties` holds every player inside at the moment of loss as `PlayerSnapshot`s taken at capture, seat included. Everyone inside dies outright, so each has a `Down(revivable=False)` and a `Death` in the loss frame. The demo has no crew or passenger flag, and which seats count as crew is a reading (door gunners), so the ledger records seats only.
+- Players in entries (`victim`, `attacker`, `downer`, `vehicle.occupants`, `vehicle.last_driver`, `candidates`) are `PlayerSnapshot`s taken at capture with `player.snapshot()`, so the type says it is a moment and nothing can change it later. The live `Player` would change under the entry and, once players link to live vehicles, drag in the vehicle and the other occupants. States are with team and squad as of the event, so analyses can sum by squad and tell own goals from enemy action.
+- The casualties are `vehicle.occupants`: every player inside at the moment of loss as `PlayerSnapshot`s taken at capture, seat included (slim `VehicleLoss`, decided 2026-12-15: the snapshot already holds them, so the loss does not copy them). Everyone inside dies outright, so each has a `Down(revivable=False)` and a `Death` in the loss frame. The demo has no crew or passenger flag, and which seats count as crew is a reading (door gunners), so the ledger records seats only.
 - `Down` is the first ticket of a soldier going down, named after the event rather than the tracker's `Kill` message: an outright death also produces a `Down`, and "Kill then Death" would read as two deaths. `revivable` is False on an up to dead change, so no revive was possible. It says nothing about whether a revive happened.
 - Own goals (teamkills, suicides, friendly vehicle kills) are not stored. An analysis derives them from the players' teams.
-- `vehicle` is a frozen copy of the `Vehicle` at the loss (id, team, type). The id is the vehicle's identity for the round: the tracker's counter is unique and never reused, and raw messages refer to it, so analyses can join on it.
-- `last_driver` is the last player in seat 0, so an empty vehicle's loss still links to whoever had it. When the driver is inside, it is the seat 0 casualty. Which squad a loss is charged to is a reading.
+- `vehicle` is the `VehicleSnapshot` taken at the `VehicleDestroyed` message (id, name, type, team, health, occupants, last driver). The id is the vehicle's identity for the round: the tracker's counter is unique and never reused, and raw messages refer to it, so analyses can join on it.
+- `vehicle.last_driver` is the last player in seat 0, so an empty vehicle's loss still links to whoever had it. When the driver is inside, it is the seat 0 casualty. Which squad a loss is charged to is a reading.
+- A vehicle ticket is charged the game's table cost, clamped to the tickets the team had, and the rest of the delta is an `Unexplained` drift entry before it (decided 2026-12-15, replacing the observed amount): bleed folds into the same message, and putting it on the vehicle would inflate vehicle sums. Once bleed is traced the drift becomes `Bleed`. A delta smaller than the cost goes to the vehicle whole.
+- A vehicle's ticket is the team's `Tickets` message right after its `VehicleDestroyed`: the game's event handler writes both back to back. A costed loss without one is uncharged. A `VehicleDestroyed` written after the frame's `PlayerUpdate` is the tracker removing a vehicle gone from the engine, not a destruction, and makes no loss.
 - A leaver's `Death` has `disconnected=True` and the victim as of the frame before leaving, since leaving clears the squad.
 - `victim` is `None` when several candidates of one kind share the tickets; the candidates are attached (where they live is an implementation choice).
 
@@ -86,7 +88,7 @@ ledger.entries
 
 - `GameState` holds live `Player` and `Vehicle` objects and updates them each frame. Two classes: a live `Player` with every field, updated in place, and a frozen `PlayerSnapshot` with the same fields, taken with `player.snapshot()`. A test checks that the fields match. The snapshot is cached until a field changes, so taking one each frame costs a new object only on change. Decided 2026-12-15, reversing the 2026-12-14 pick of one entity holding a frozen state: the live vehicle link belongs on the live object and the vehicle id on the snapshot, which one class holding a state can't do without storing the vehicle twice. Comparison in slice 2c.
 - `Player.status` (`Status`: up, down, dead, disconnected) is worked out from the tracker's alive flag and health, since neither says it alone. Decided 2026-12-14 in `issues/2026-12-14_grill_ledger-mechanism.md`.
-- Objects reference each other directly: `player.vehicle` is the `Vehicle` (with `seat_number` and `seat_name` on the player), `vehicle.occupants` its `Player`s. Getting out updates both sides. `vehicle.last_driver` keeps the last player in seat 0 after they leave.
+- Objects reference each other directly: `player.vehicle` is the `Vehicle` (with `seat_number` and `seat_name` on the player), `vehicle.occupants` its `Player`s. Getting out updates both sides. `vehicle.last_driver` keeps the last player in seat 0 after they leave. `vehicle.destroyed` is the vehicle's snapshot taken at its `VehicleDestroyed`, with who was inside: the frame's `PlayerUpdate` comes after the message and already has them out (measured, `docs/internals/facts.md`). A `PlayerSnapshot` holds the vehicle as a `VehicleSeat` (id and seat), never the live object.
 - Player ids stay internal: they are reused slots, so they only route incoming messages to objects. A player's identity is the nick, the name without the clan prefix (decided 2026-12-14, `issues/2026-12-14_decision_player-tag.md`). A vehicle's identity is its id: `Vehicle.id` is public, unique within the round and never reused.
 - No `Frame` type. A frame, as in film, is the state at a moment: `state.frame` (number of `Ticks` seen) and `state.time`. `for messages in state.advance():` yields each step's messages as a tuple (everything between two `Ticks`), with the state already updated by them, so one loop gives events and state. The tuple is immutable, so capture keeps `(state.frame, state.time, messages)`. No `state.messages` attribute: it would read as all messages so far. Messages refer to players by slot id, so `state.player(id)` resolves a slot to whoever holds it now: the one public use of player ids, valid only for the current frame's messages. State is applied per frame, so a slot changing hands within one frame resolves to the new holder (the same one-frame limit as matching).
 - `player.id` is the current slot, or the last one after leaving. In a snapshot kept by an entry it is the slot at capture, for joining an entry with that frame's raw messages, never an identity.
