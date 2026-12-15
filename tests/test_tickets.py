@@ -2,16 +2,22 @@
 
 import pytest
 
-from prdemos import GameState
+from prdemos import GameState, Status
 from prdemos._messages import (
     Kill,
     MapInfo,
+    Message,
+    PlayerAdd,
+    PlayerAddRecord,
+    PlayerRemove,
+    PlayerUpdate,
+    PlayerUpdateRecord,
     ServerDetails,
     TicketsTeam1,
     TicketsTeam2,
     Ticks,
 )
-from prdemos.tickets import Unexplained, ledger
+from prdemos.tickets import Death, Down, Ledger, TicketEvent, Unexplained, ledger
 
 
 def server_details(tickets1: int = 300, tickets2: int = 200) -> ServerDetails:
@@ -54,6 +60,100 @@ class TestAdvance:
         ]
 
 
+def joins(slot: int, name: str) -> PlayerAdd:
+    return PlayerAdd(players=[PlayerAddRecord(id=slot, ign=name, hash="h", ip="")])
+
+
+def walk(messages: list) -> GameState:
+    state = GameState(messages)
+    for _ in state.advance():
+        pass
+    return state
+
+
+WOUNDED_IN_SQUAD = PlayerUpdateRecord(
+    id=3, team=1, squad=4, is_squad_leader=True, health=-2, kills=5, score=40
+)
+
+
+class TestPlayers:
+    def test_leaving_clears_soldier_and_squad(self):
+        state = walk(
+            [
+                joins(3, "a"),
+                PlayerUpdate(players=[WOUNDED_IN_SQUAD]),
+                PlayerRemove(id=3),
+            ]
+        )
+        assert state.players == ()
+        (a,) = state.everyone
+        s = a.state
+        assert (s.health, s.vehicle, s.squad, s.is_squad_leader) == (0, None, 0, False)
+        assert s.status is Status.DISCONNECTED
+        assert (s.team, s.kills, s.score) == (1, 5, 40)
+
+    def test_reconnect_brings_back_the_same_player_reset(self):
+        # The tracker diffs a reconnect's first update against its defaults,
+        # so health 0, squad 0 and 0 kills are not written here.
+        state = GameState(
+            [
+                joins(3, "a"),
+                PlayerUpdate(players=[WOUNDED_IN_SQUAD]),
+                PlayerRemove(id=3),
+                Ticks(ticks=1),
+                joins(7, "a"),
+                PlayerUpdate(players=[PlayerUpdateRecord(id=7, team=2)]),
+            ]
+        )
+        steps = state.advance()
+        next(steps)
+        (before,) = state.everyone
+        next(steps)
+        (after,) = state.players
+        assert after is before
+        s = after.state
+        assert (s.id, s.team, s.health, s.squad, s.kills) == (7, 2, 0, 0, 0)
+
+
+def status_after(*records: PlayerUpdateRecord) -> Status:
+    state = walk([joins(3, "a"), *(PlayerUpdate(players=[r]) for r in records)])
+    (a,) = state.players
+    return a.state.status
+
+
+class TestStatus:
+    def test_up_soldier_below_one_hp_stays_up(self):
+        # The tracker truncates health: a soldier up below 1 HP is written as 0.
+        assert (
+            status_after(
+                PlayerUpdateRecord(id=3, is_alive=True, health=100),
+                PlayerUpdateRecord(id=3, health=0),
+            )
+            is Status.UP
+        )
+
+    def test_down_then_dead_with_no_new_alive_flag(self):
+        # The flag is already False when down, so death writes health alone.
+        downed = (
+            PlayerUpdateRecord(id=3, is_alive=True, health=100),
+            PlayerUpdateRecord(id=3, is_alive=False, health=-2),
+        )
+        assert status_after(*downed) is Status.DOWN
+        assert status_after(*downed, PlayerUpdateRecord(id=3, health=0)) is Status.DEAD
+
+
+class TestNicks:
+    def test_prefix_change_on_reconnect_is_the_same_player(self):
+        state = walk([joins(3, "TAG nick"), PlayerRemove(id=3), joins(5, " nick")])
+        (p,) = state.everyone
+        assert state.players == (p,)
+        assert (p.nick, p.state.prefix, p.state.name) == ("nick", "", " nick")
+
+    def test_two_connected_players_with_one_nick_fail_loudly(self):
+        with pytest.raises(ValueError, match="same nick"):
+            walk([joins(3, "A nick"), joins(5, "B nick")])
+
+
 class TestLedger:
     def test_discrete_changes_become_unexplained(self):
         entries = ledger(
@@ -78,9 +178,206 @@ class TestLedger:
         assert [e.time for e in entries] == pytest.approx([0.32, 0.64, 0.64, 0.96])
 
     def test_tickets_before_server_details(self):
-        with pytest.raises(ValueError, match="before ServerDetails"):
+        with pytest.raises(ValueError, match="start with ServerDetails"):
             ledger([TicketsTeam1(tickets=299), server_details()])
 
     def test_no_server_details(self):
-        with pytest.raises(ValueError, match="no ServerDetails"):
+        with pytest.raises(ValueError, match="start with ServerDetails"):
             ledger([Ticks(ticks=8)])
+
+
+# A round for the soldier tests: "a" (slot 3) and "c" (slot 5) on team 1,
+# "b" (slot 4) on team 2, all up. Team 1 starts at 300 tickets.
+A, B, C = 3, 4, 5
+
+
+def play(*frames: list, tickets1: int = 300) -> Ledger:
+    """Ledger of the setup step, then one frame per list of messages."""
+    setup = [
+        server_details(tickets1=tickets1),
+        joins(A, "a"),
+        joins(B, "b"),
+        joins(C, "c"),
+        PlayerUpdate(
+            players=[
+                PlayerUpdateRecord(id=slot, team=team, is_alive=True, health=100)
+                for slot, team in ((A, 1), (B, 2), (C, 1))
+            ]
+        ),
+    ]
+    return ledger(setup + [m for f in frames for m in (Ticks(ticks=8), *f)])
+
+
+def downed(slot: int) -> PlayerUpdate:
+    return PlayerUpdate(
+        players=[PlayerUpdateRecord(id=slot, is_alive=False, health=-2)]
+    )
+
+
+def killed_outright(slot: int) -> PlayerUpdate:
+    return PlayerUpdate(players=[PlayerUpdateRecord(id=slot, is_alive=False, health=0)])
+
+
+def finished(slot: int) -> PlayerUpdate:
+    """Down to dead: the alive flag is already False, so health alone."""
+    return PlayerUpdate(players=[PlayerUpdateRecord(id=slot, health=0)])
+
+
+def kill(victim: int, weapon: str = "rifle") -> Kill:
+    return Kill(attacker=B, victim=victim, weapon=weapon)
+
+
+def rows(entries: tuple[TicketEvent, ...]) -> list[tuple]:
+    """Entries as plain tuples: kind, frame, delta, remaining, then its own fields."""
+    out: list[tuple] = []
+    for e in entries:
+        head = (type(e).__name__, e.frame, e.delta, e.remaining)
+        match e:
+            case Down(victim=v, attacker=a, weapon=w, revivable=r):
+                out.append((*head, v.nick, a.nick if a else None, w, r))
+            case Death(victim=v, downer=d, disconnected=x):
+                out.append((*head, v.nick, d.nick if d else None, x))
+            case Unexplained(candidates=c):
+                out.append((*head, tuple(p.nick for p in c)))
+    return out
+
+
+class TestSoldierTickets:
+    @pytest.mark.parametrize(("written", "weapon"), [("rifle", "rifle"), ("?", None)])
+    def test_down_after_kill_takes_attacker_and_weapon(self, written, weapon):
+        # The tracker writes "?" when the game gives no weapon.
+        result = play([kill(A, written), TicketsTeam1(tickets=299), downed(A)])
+        assert rows(result.entries) == [("Down", 1, -1, 299, "a", "b", weapon, True)]
+
+    def test_down_without_kill_takes_a_lone_ticket(self):
+        result = play([TicketsTeam1(tickets=299), downed(A)])
+        assert rows(result.entries) == [("Down", 1, -1, 299, "a", None, None, True)]
+
+    def test_outright_death_is_a_down_and_a_death(self):
+        result = play(
+            [
+                kill(A),
+                TicketsTeam1(tickets=299),
+                TicketsTeam1(tickets=298),
+                killed_outright(A),
+            ]
+        )
+        assert rows(result.entries) == [
+            ("Down", 1, -1, 299, "a", "b", "rifle", False),
+            ("Death", 1, -1, 298, "a", "b", False),
+        ]
+
+    def test_ticket_after_kill_goes_to_its_victim(self):
+        # Two downs of one team in a frame: the Kill decides, not the order.
+        result = play(
+            [
+                TicketsTeam1(tickets=299),
+                kill(A),
+                TicketsTeam1(tickets=298),
+                downed(C),
+                downed(A),
+            ]
+        )
+        assert rows(result.entries) == [
+            ("Down", 1, -1, 299, "c", None, None, True),
+            ("Down", 1, -1, 298, "a", "b", "rifle", True),
+        ]
+
+    @pytest.mark.parametrize("late", [0, 1, 2])
+    def test_death_ticket_up_to_two_frames_late(self, late):
+        frames: list[list[Message]] = [
+            [kill(A), TicketsTeam1(tickets=299), downed(A)],
+            [finished(A)],
+            *[[] for _ in range(late)],
+        ]
+        frames[-1].append(TicketsTeam1(tickets=298))
+        result = play(*frames)
+        assert rows(result.entries)[-1] == ("Death", 2 + late, -1, 298, "a", "b", False)
+
+    def test_death_ticket_three_frames_late_charges_nothing(self):
+        result = play(
+            [kill(A), TicketsTeam1(tickets=299), downed(A)],
+            [finished(A)],
+            [],
+            [],
+            [TicketsTeam1(tickets=298)],
+        )
+        assert rows(result.entries)[-1] == ("Unexplained", 5, -1, 298, ())
+        (u,) = result.uncharged
+        assert (u.kind, u.frame, u.victim.nick) == (Death, 2, "a")
+        assert u.downer is not None
+        assert u.downer.nick == "b"
+
+    def test_leaving_while_up_is_a_death(self):
+        result = play([PlayerRemove(id=A), TicketsTeam1(tickets=299)])
+        assert rows(result.entries) == [("Death", 1, -1, 299, "a", None, True)]
+        # The victim as of the frame before: still up, on its team
+        (death,) = result.entries
+        assert isinstance(death, Death)
+        assert (death.victim.status, death.victim.team) == (Status.UP, 1)
+
+    def test_leaving_while_down_names_the_downer(self):
+        result = play(
+            [kill(A), TicketsTeam1(tickets=299), downed(A)],
+            [PlayerRemove(id=A), TicketsTeam1(tickets=298)],
+        )
+        assert rows(result.entries)[-1] == ("Death", 2, -1, 298, "a", "b", True)
+
+    def test_leaving_dead_costs_nothing(self):
+        result = play(
+            [kill(A), TicketsTeam1(tickets=299), downed(A)],
+            [finished(A), TicketsTeam1(tickets=298)],
+            [PlayerRemove(id=A)],
+            [],
+            [],
+        )
+        assert len(result.entries) == 2
+        assert result.uncharged == ()
+
+    def test_more_losses_than_tickets_give_candidates(self):
+        # Nothing is guessed, and the shared losses are never charged alone later.
+        result = play(
+            [TicketsTeam1(tickets=299), downed(A), downed(C)],
+            [TicketsTeam1(tickets=298)],
+        )
+        assert rows(result.entries) == [
+            ("Unexplained", 1, -1, 299, ("a", "c")),
+            ("Unexplained", 2, -1, 298, ("a", "c")),
+        ]
+        assert [(u.victim.nick, u.candidate) for u in result.uncharged] == [
+            ("a", True),
+            ("c", True),
+        ]
+
+    def test_drift_on_a_charged_ticket_is_unexplained(self):
+        # Bleed folds into the next message; who bleeds is not known yet.
+        result = play([kill(A), TicketsTeam1(tickets=297), downed(A)])
+        assert rows(result.entries) == [
+            ("Unexplained", 1, -2, 298, ()),
+            ("Down", 1, -1, 297, "a", "b", "rifle", True),
+        ]
+
+    def test_cost_is_capped_at_tickets_left(self):
+        result = play(
+            [
+                kill(A),
+                TicketsTeam1(tickets=0),
+                kill(C),
+                TicketsTeam1(tickets=-1),
+                downed(A),
+                downed(C),
+            ],
+            tickets1=1,
+        )
+        assert rows(result.entries) == [
+            ("Down", 1, -1, 0, "a", "b", "rifle", True),
+            ("Down", 1, 0, 0, "c", "b", "rifle", True),
+        ]
+
+    @pytest.mark.parametrize("frames_after", [0, 3], ids=["round ends", "expired"])
+    def test_a_loss_no_ticket_charges_is_uncharged(self, frames_after):
+        # As in the 5 s after the round starts ending, when the game takes none.
+        result = play([downed(A)], *[[]] * frames_after)
+        assert result.entries == ()
+        (u,) = result.uncharged
+        assert (u.kind, u.frame, u.victim.nick, u.revivable) == (Down, 1, "a", True)
