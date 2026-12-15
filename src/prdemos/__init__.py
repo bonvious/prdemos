@@ -54,7 +54,7 @@ from prdemos._messages import (
 )
 from prdemos._parser import parse
 from prdemos._reader import read
-from prdemos._vehicles import get_ticket_cost
+from prdemos._vehicles import VehicleType, ticket_cost, vehicle_type
 
 __all__ = [
     "CacheAdd",
@@ -108,10 +108,12 @@ __all__ = [
     "VehicleAdd",
     "VehicleDestroyed",
     "VehicleSeat",
+    "VehicleType",
     "VehicleUpdate",
     "VehicleUpdateRecord",
-    "get_ticket_cost",
     "parse",
     "read",
+    "ticket_cost",
     "tickets",
+    "vehicle_type",
 ]

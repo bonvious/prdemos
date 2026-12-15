@@ -64,7 +64,7 @@ On AAS maps the `areaValue`s are set so this works out to: a team bleeds while t
 | Soldier | -1 |
 | Free | 0 |
 
-`get_ticket_cost` in `_vehicles.py` uses its own pattern list. It should be checked against `vehicleTypeMap` in `realityconstants.py`. The ledger itself does not depend on it.
+`prd.vehicle_type` and `prd.ticket_cost` (`_vehicles.py`) port the game's `vehicleTypeMap` (`realityconstants.py`) and this table (`realityconfig_public.py`). The type map is a substring match in order, so a few entries never match: `_apc_m113_logistics` comes after `_apc_m113` and is AFV, not ALC. Types not in the table cost nothing: unknown (parachutes, the C-47, some WW2 guns), static (deployables), asset and UAV. Free boats (`boat` in the name, the RHIBs) cost 0; the Higgins boat is `us_shp_lcvp_logi`, a transport at -2.
 
 ## Tracker timing
 

@@ -21,7 +21,7 @@
 └─────────────────────────────────────────────────────────────┘
 ```
 
-`_vehicles.py` stands apart: a lookup helper that doesn't take part in parsing. `_game_state.py` and `tickets.py` sit on top of the message stream: they read messages and never touch bytes.
+`_vehicles.py` stands apart: the game's vehicle tables, which take no part in parsing. `_game_state.py` and `tickets.py` sit on top of the message stream: they read messages and never touch bytes.
 
 ## Public API
 
@@ -56,7 +56,7 @@ File layer.
 - `read(path, limit=None)`: re-exported as `prd.read`. Reads the file, decompresses it with zlib and yields from `parse()`
 
 ### _vehicles.py
-- `get_ticket_cost(vehicle_name)`: re-exported as `prd.get_ticket_cost`. Tickets a team loses with a vehicle, matched from patterns in its template name: attack helicopters 10, transport helicopters and APCs 5, trucks 2, boats, deployables and statics 0. Unmatched names return 0.
+- `vehicle_type(template)`, `ticket_cost(template)` and `VehicleType`: re-exported as `prd.*`. The game's own type map and ticket costs, ported from `vehicleTypeMap` (`realityconstants.py`) and `C['TICKETS']` (`realityconfig_public.py`). The type is the first substring of the root template name found in the game's order, `UNKNOWN` when none matches. The cost is signed like `Entry.delta` (-10 for a tank) and 0 for types the game charges nothing for (unknown, static, asset, UAV, free boats). Custom server costs are not supported.
 
 ### _game_state.py
 - `GameState(messages)`: re-exported as `prd.GameState`. `advance()` yields each frame's messages (those between two `Ticks`) as a tuple, after updating `frame` and `time`. Forward only, no seeking. It will hold live player, vehicle and flag objects updated in place as consumers need them.
