@@ -48,3 +48,8 @@ Order of the grill, each depending on the one before:
 - Decided (2026-12-15): changes after a team hits 0 or the clock reaches the round length are ignored: no ticket can move, so they say nothing about tickets. Revisit only if they are ever needed to deduce something earlier. The game shows "Round is ending..." for those seconds; the tracker keeps writing until the real end (code), while the viewer does not show them.
 - Decided (2026-12-15): hard cases come later. The next slice handles the plain soldier path; ambiguous tickets stay `Unexplained` with candidates until the pub numbers say whether `Down` and `Death` need a `candidates` field.
 - Decided (2026-12-15): samples come from pub demos, newest first, without event or one-life demos; event rules and custom configs are noise for the ledger's design.
+
+### 5. Flag table (in progress)
+
+- Found (2026-12-15): a demo flag's ID is the map config's `controlPointId` (the tracker packs `getTemplateProperty('ControlPointID')`), and only the active route's flags are listed. `enemyTicketLossWhenCaptured` holds a cost per losing team. A survey of map configs found layers the last-flag rule does not fit, such as Omaha Beach AAS 128, whose three middle flags are worth 35 for both teams; the survey read a locally modified install, so its counts are not stock (`docs/internals/facts.md`).
+- Decided (2026-12-15): no flag table for now; the table, ID lookup and the area-sum rule go to `issues/backlog.md`. Bleed uses the last flag rule.

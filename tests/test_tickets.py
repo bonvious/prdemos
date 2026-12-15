@@ -47,7 +47,9 @@ from prdemos.tickets import (
 )
 
 
-def server_details(tickets1: int = 300, tickets2: int = 200) -> ServerDetails:
+def server_details(
+    tickets1: int = 300, tickets2: int = 200, gamemode: str = "gpm_cq"
+) -> ServerDetails:
     return ServerDetails(
         version=1,
         demo_time_per_tick=0.3,
@@ -56,7 +58,7 @@ def server_details(tickets1: int = 300, tickets2: int = 200) -> ServerDetails:
         max_players=100,
         round_length=14400,
         briefing_time=0,
-        map=MapInfo(name="test_map", gamemode="gpm_cq", layer=64),
+        map=MapInfo(name="test_map", gamemode=gamemode, layer=64),
         blufor_team="blu",
         opfor_team="red",
         start_time=0,
@@ -361,10 +363,10 @@ class TestLedger:
 A, B, C = 3, 4, 5
 
 
-def play(*frames: list, tickets1: int = 300) -> Ledger:
+def play(*frames: list, tickets1: int = 300, gamemode: str = "gpm_cq") -> Ledger:
     """Ledger of the setup step, then one frame per list of messages."""
     setup = [
-        server_details(tickets1=tickets1),
+        server_details(tickets1=tickets1, gamemode=gamemode),
         joins(A, "a"),
         joins(B, "b"),
         joins(C, "c"),
@@ -700,6 +702,21 @@ class TestFlagTickets:
         )
         assert rows(result.entries) == [("FlagLoss", 3, -30, 270, 1, 2)]
 
+    @pytest.mark.parametrize(
+        ("gamemode", "cost"), [("gpm_cq", -30), ("gpm_skirmish", -10)]
+    )
+    def test_a_flag_costs_its_modes_amount_and_drift_splits_off(self, gamemode, cost):
+        result = play(
+            [FLAGS],
+            [FlagUpdate(id=1, new_owner=0)],
+            [TicketsTeam1(tickets=300 + cost - 2), FlagUpdate(id=1, new_owner=2)],
+            gamemode=gamemode,
+        )
+        assert rows(result.entries) == [
+            ("Unexplained", 3, -2, 298, ()),
+            ("FlagLoss", 3, cost, 298 + cost, 1, 2),
+        ]
+
     def test_only_a_capture_the_game_charges_is_owed_a_ticket(self):
         result = play(
             [FLAGS],
@@ -713,3 +730,95 @@ class TestFlagTickets:
         assert [(who(u.loss), u.loss.frame) for u in result.uncharged] == [
             ("flag 1", 6)
         ]
+
+
+# Mains 1 and 2, then flag 3 held by team 1 and flag 4 neutral
+AAS = FlagList(
+    flags=[
+        FlagListRecord(id=i, owner=o, position=Position(0, 0, 0), radius=r)
+        for i, o, r in ((1, 1, 1), (2, 2, 1), (3, 1, 50), (4, 0, 50))
+    ]
+)
+# Team 2 captures flag 3 from team 1, then the neutral flag 4: team 1 has its
+# main only. Frames 1 to 4; the flag costs team 1 30 tickets.
+ALL_BUT_MAIN = [
+    [AAS],
+    [FlagUpdate(id=3, new_owner=0)],
+    [TicketsTeam1(tickets=270), FlagUpdate(id=3, new_owner=2)],
+    [FlagUpdate(id=4, new_owner=2)],
+]
+# 600 s of 0.04 s ticks, as its own frame: the next frame is 2 later
+TEN_MINUTES = [Ticks(ticks=15_000)]
+
+
+def causes(result: Ledger) -> list[tuple]:
+    return [
+        (type(e.cause).__name__, e.frame, e.delta, e.remaining) for e in result.entries
+    ]
+
+
+class TestBleed:
+    def test_drift_is_bleed_once_the_enemy_holds_every_flag_but_the_main(self):
+        result = play(
+            *ALL_BUT_MAIN, TEN_MINUTES, [kill(A), TicketsTeam1(tickets=267), downed(A)]
+        )
+        assert causes(result)[1:] == [("Bleed", 7, -2, 268), ("Down", 7, -1, 267)]
+
+    def test_no_bleed_in_the_first_ten_minutes(self):
+        result = play(*ALL_BUT_MAIN, [kill(A), TicketsTeam1(tickets=267), downed(A)])
+        assert causes(result)[1:] == [("Unexplained", 5, -2, 268), ("Down", 5, -1, 267)]
+
+    def test_no_bleed_while_a_flag_is_neutral(self):
+        result = play(
+            *ALL_BUT_MAIN[:3],
+            TEN_MINUTES,
+            [kill(A), TicketsTeam1(tickets=267), downed(A)],
+        )
+        assert causes(result)[1][0] == "Unexplained"
+
+    def test_a_flag_the_team_neutralizes_back_still_counts_as_the_enemys(self):
+        result = play(
+            *ALL_BUT_MAIN,
+            TEN_MINUTES,
+            [FlagUpdate(id=3, new_owner=0)],
+            [kill(A), TicketsTeam1(tickets=267), downed(A)],
+        )
+        assert causes(result)[1][0] == "Bleed"
+
+    def test_holding_a_flag_again_stops_the_bleed(self):
+        result = play(
+            *ALL_BUT_MAIN,
+            TEN_MINUTES,
+            [FlagUpdate(id=3, new_owner=0)],
+            [FlagUpdate(id=3, new_owner=1)],
+            [kill(A), TicketsTeam1(tickets=267), downed(A)],
+        )
+        assert causes(result)[1][0] == "Unexplained"
+
+    def test_mains_are_each_teams_smallest_flags_ties_included(self):
+        # Team 1 has two mains of radius 1, team 2 one of radius 10
+        mains = FlagList(
+            flags=[
+                FlagListRecord(id=i, owner=o, position=Position(0, 0, 0), radius=r)
+                for i, o, r in (
+                    (1, 1, 1),
+                    (5, 1, 1),
+                    (2, 2, 10),
+                    (3, 1, 50),
+                    (4, 0, 50),
+                )
+            ]
+        )
+        result = play(
+            [mains],
+            *ALL_BUT_MAIN[1:],
+            TEN_MINUTES,
+            [kill(A), TicketsTeam1(tickets=267), downed(A)],
+        )
+        assert causes(result)[1][0] == "Bleed"
+
+    def test_a_soldier_ticket_without_its_kill_holds_the_bleed(self):
+        result = play(
+            *ALL_BUT_MAIN, TEN_MINUTES, [TicketsTeam1(tickets=268), downed(A)]
+        )
+        assert causes(result)[1:] == [("Bleed", 7, -1, 269), ("Down", 7, -1, 268)]

@@ -20,6 +20,8 @@ from pathlib import Path
 
 from prdemos._game_state import GameState, PlayerSnapshot, Status, VehicleSnapshot
 from prdemos._messages import (
+    FlagList,
+    FlagListRecord,
     FlagUpdate,
     Kill,
     Message,
@@ -45,6 +47,12 @@ __all__ = [
 
 TICKET_WAIT_FRAMES = 2  # a soldier ticket comes in its change's frame or up to 2 later
 UNKNOWN_WEAPON = "?"  # what the tracker writes for a Kill with no weapon
+# A captured flag's cost by game mode, signed like a delta: `TICKETS_CP`, which
+# skirmish overrides (gamemodes/skirmish.py:45)
+_FLAG_COSTS = {"gpm_skirmish": -10}
+_FLAG_COST = -30
+# No bleed for the first 10 minutes of a round (`BLEED_ROUNDSTART_DELAY`)
+BLEED_DELAY_SECONDS = 600
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -100,8 +108,9 @@ class VehicleLoss:
 class FlagLoss:
     """A flag the team held, captured by the enemy after neutralizing it.
 
-    Charged the observed delta: a flag's cost can be overridden per map,
-    and the demo does not carry it.
+    Charged the game mode's cost: 30 on AAS, 10 on skirmish. A map can
+    override a flag's cost, which the demo does not carry; such maps are not
+    supported.
     """
 
     frame: int  # the capture's FlagUpdate message's
@@ -112,11 +121,15 @@ class FlagLoss:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Bleed:
-    """Drift on top of an explained ticket change while the team bleeds.
+    """Drift on top of an explained ticket change of a team that bleeds.
 
     Bleed takes tickets without a message, so it folds into the team's next
-    `Tickets` message. None are made yet: the ledger does not know who holds
-    the bleed flags, so all drift is `Unexplained`.
+    `Tickets` message. A team bleeds while the enemy holds every flag but the
+    team's mains, 10 minutes into the round: AAS flags fall in route order,
+    so by then the enemy holds the team's last flag. A flag the team
+    neutralized back counts as the enemy's. Bleed while the team holds a
+    flag again, or before its next ticket, is not seen: that drift is
+    `Unexplained`.
     """
 
 
@@ -212,6 +225,7 @@ class _TicketChange:
     after: int  # clamped at 0
     killed: str | None  # nick of the victim of the Kill written right before
     paired: _EventLoss | None  # the loss its message order pairs it with
+    bleeding: bool  # the team bled when the message was written
 
     @property
     def delta(self) -> int:
@@ -250,13 +264,24 @@ class _TicketTracer:
         # Frame of the first Tickets at 0 or below: the round is ending, and
         # the game takes no ticket after it (docs/tickets.md, Round end)
         self._ending: int | None = None
+        self._flag_cost = 0  # what a captured flag costs in this round's mode
+        self._bleed_allowed_from = 0.0  # demo time bleed can start
+        self._mains: frozenset[int] = frozenset()  # both teams' mains, by flag ID
 
     def trace(self) -> Ledger:
         steps = self._state.advance()
         setup = next(steps)  # advance() always yields the setup step
         match setup:
-            case (ServerDetails(tickets1=team1, tickets2=team2), *_):
+            case (
+                ServerDetails(
+                    tickets1=team1, tickets2=team2, map=m, briefing_time=briefing
+                ),
+                *_,
+            ):
                 self._remaining = {1: max(team1, 0), 2: max(team2, 0)}
+                self._flag_cost = _FLAG_COSTS.get(m.gamemode, _FLAG_COST)
+                # The demo starts at briefing (docs/internals/facts.md)
+                self._bleed_allowed_from = briefing + BLEED_DELAY_SECONDS
             case _:
                 msg = "demo does not start with ServerDetails"
                 raise ValueError(msg)
@@ -281,7 +306,7 @@ class _TicketTracer:
             uncharged=tuple(sorted(uncharged, key=lambda u: u.loss.frame)),
         )
 
-    def _read(
+    def _read(  # noqa: C901 - a dispatch in message order, one arm per message type
         self, messages: tuple[Message, ...]
     ) -> tuple[list[_TicketChange], dict[str, Kill]]:
         """The frame's tickets in message order, and its Kills by victim nick.
@@ -304,6 +329,8 @@ class _TicketTracer:
             match message:
                 case VehicleDestroyed():
                     vehicle = self._vehicle_loss(message)
+                case FlagList(flags=flags):
+                    self._mains = _mains(flags)
                 case FlagUpdate():
                     self._pair_flag(self._flag_loss(message), previous, tickets)
                 case Kill(victim=slot):
@@ -326,6 +353,7 @@ class _TicketTracer:
                             if count < before
                             else None,
                             paired=vehicle,
+                            bleeding=self._bleeding(team),
                         )
                     )
                     self._remaining[team] = after
@@ -504,22 +532,22 @@ class _TicketTracer:
         paired = {i for i, t in enumerate(tickets) if t.paired is not None}
         candidates: dict[int, tuple[PlayerSnapshot, ...]] = {}
         for team in (1, 2):
-            # A soldier ticket without its Kill is exactly -1: a bigger loss
-            # could hold bleed only while the team bleeds, not known yet.
+            # A soldier ticket without its Kill is -1, more only when bleed
+            # folded into it
             lone = [
                 i
                 for i, t in enumerate(tickets)
                 if t.team == team
                 and i not in charged
                 and i not in paired
-                and t.delta == -1
+                and (t.delta == -1 or (t.bleeding and t.delta < -1))
             ]
             self._pair_lone(lone, team, charged, candidates)
         for i, t in enumerate(tickets):
             if i in charged:
                 self._emit_charged(t, charged[i].loss, -1)
             elif t.paired is not None:
-                self._emit_charged(t, t.paired, _cost(t.paired, t))
+                self._emit_charged(t, t.paired, self._cost(t.paired))
             else:
                 cause = Unexplained(candidates=candidates.get(i, ()))
                 self._entries.append(t.entry(t.delta, t.after, cause))
@@ -565,18 +593,41 @@ class _TicketTracer:
         """The loss's entry, after any drift folded into the same message.
 
         A loss costs the game's cost (1 for a soldier, the table's for a
-        vehicle), or what the team had left. Bleed folds into the message,
-        so the rest is drift, `Unexplained` while who bleeds is not known. A
-        change smaller than the cost is no bleed: the whole change goes to
-        the loss, for the check to report.
+        vehicle, the mode's for a flag), or what the team had left. Bleed
+        folds into the message, so the rest is drift: `Bleed` if the team
+        bleeds, else `Unexplained`. A change smaller than the cost is no bleed:
+        the whole change goes to the loss, for the check to report.
         """
         cost = max(cost, -t.before)
         drift = t.delta - cost
         if drift > 0:
             cost, drift = t.delta, 0
         if drift:
-            self._entries.append(t.entry(drift, t.before + drift, Unexplained()))
+            cause = Bleed() if t.bleeding else Unexplained()
+            self._entries.append(t.entry(drift, t.before + drift, cause))
         self._entries.append(t.entry(cost, t.after, loss))
+
+    def _cost(self, loss: _EventLoss) -> int:
+        """What the game charges for an event loss, signed like a delta."""
+        match loss:
+            case VehicleLoss(vehicle=v):
+                return ticket_cost(v.name)
+            case FlagLoss():
+                return self._flag_cost
+
+    def _bleeding(self, team: int) -> bool:
+        """Whether the enemy holds every flag but the team's mains.
+
+        A neutral flag the enemy held before counts as the enemy's: the team
+        neutralized it back, so the enemy's route has passed it.
+        """
+        if self._state.time < self._bleed_allowed_from:
+            return False
+        enemy = 3 - team
+        flags = [f for f in self._state.flags if f.id not in self._mains]
+        return bool(flags) and all(
+            f.owner == enemy or (f.owner == 0 and f.last_owner == enemy) for f in flags
+        )
 
     def _maybe_free(self, last: int) -> bool:
         """Whether a loss whose ticket was due by frame `last` may have been free.
@@ -601,14 +652,16 @@ def _distinct(players: Iterable[PlayerSnapshot]) -> tuple[PlayerSnapshot, ...]:
     return tuple(seen.values())
 
 
-def _cost(loss: _EventLoss, t: _TicketChange) -> int:
-    """What the game charges for an event loss, signed like a delta.
+def _mains(flags: Iterable[FlagListRecord]) -> frozenset[int]:
+    """Each team's mains: its flags at round start with the smallest radius.
 
-    A vehicle costs the table's amount. A flag's cost is not in the demo
-    (per-map overrides), so it is the observed delta, bleed included.
+    A heuristic. A main's config usually sets no radius and the tracker
+    writes 1, but Omaha Beach's US main has 10. Ties are all mains: Beirut's
+    Russians have two.
     """
-    match loss:
-        case VehicleLoss(vehicle=v):
-            return ticket_cost(v.name)
-        case FlagLoss():
-            return t.delta
+    mains: set[int] = set()
+    for team in (1, 2):
+        own = [f for f in flags if f.owner == team]
+        smallest = min((f.radius for f in own), default=None)
+        mains.update(f.id for f in own if f.radius == smallest)
+    return frozenset(mains)
