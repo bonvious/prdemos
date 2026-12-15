@@ -25,7 +25,7 @@ Replace the capture/match code in `tickets.py` with `_TicketTracer`, one pass ov
 - [x] The entries of one `Tickets` message add up to its delta; costs are capped at the tickets the team had left
 - [x] Deleted: `_Capture`, `_KillFact`, `_StatusDrop`, `_TicketsReading`, `_match`, `WOUNDED` and their helpers; the "bleed window" wording in the `tickets.py` docstrings
 - [x] Tests through `ledger()` on synthetic frames, one per rule above
-- [ ] Run on 50 pub AAS demos, newest first, without event or one-life demos: per-team sums equal the `Tickets` messages; changes left without a ticket and tickets with more candidates than tickets are counted and written into slice 11
+- [x] Run on 50 pub AAS demos, newest first, without event or one-life demos: per-team sums equal the `Tickets` messages; changes left without a ticket and tickets with more candidates than tickets are counted and written into slice 11 (done 2026-12-16 with slices 8-10 in: 50 Alliance rounds 2026-12-03 to 12-09, sums equal in all; counts in `11-hard-cases.md`)
 - [x] README and `docs/tickets.md` updated for what this slice changes
 
 ## Blocked by
