@@ -34,7 +34,7 @@ Decided 2026-12-15 in `issues/2026-12-14_grill_ledger-mechanism.md`, with the al
 | down to dead, -1, ticket in the change's frame or up to 2 frames later | `Death`, with who downed them |
 | up or down to disconnected, -1 | `Death(disconnected=True)`, with who downed them if down |
 | `VehicleDestroyed` of that team's costed vehicle, ticket right after it | `VehicleLoss`, charged the table cost; the rest of the delta is drift |
-| capture `FlagUpdate` right after the ticket, of a flag the team held before it went neutral | `FlagLoss`, the observed delta until slice 10 |
+| capture `FlagUpdate` right after the ticket, of a flag the team held before it went neutral | `FlagLoss`, charged the mode's cost; the rest of the delta is drift |
 | residual on top of an explained message while the team bleeds | `Bleed` |
 | nothing | `Unexplained`, with team and candidates |
 
@@ -42,8 +42,9 @@ Decided 2026-12-15 in `issues/2026-12-14_grill_ledger-mechanism.md`, with the al
 
 - Bleed is applied by the engine and writes no message. It folds into the next `Tickets` delta of the team (`docs/tickets.md`, Ticket bleed).
 - A residual on top of an explained message becomes a `Bleed` entry only while the team bleeds, otherwise `Unexplained`. A message with no evidence stays whole as `Unexplained`, drift included: it has a cause of its own, and its size is not in the demo.
-- A team bleeds while the enemy holds its bleed flag, it is not capping it back, and 10 minutes of the round have passed (`briefing_time` + 600 s into the demo). The bleed flag is the team's last flag, not counting main: the one flag whose `areaValue` is set for the enemy. Recapping stops the bleed with no message; the ledger sees it only at the neutralize, which is harmless since the drift is 0 meanwhile.
-- The demo cannot name the bleed flag: the tracker writes ID, owner, position and radius per flag, in hash order. Bleed flags come from a table committed to the repo, extracted once from the game install's map configs (`areaValueTeamN` in `gameplayobjects.con`), keyed by layer and matched to demo flags by position. On a layer missing from the table no team is treated as bleeding.
+- The game's rule needs `areaValue`, which the demo does not carry, so the ledger judges bleed from ownership at each `Tickets` message of the team: from 10 minutes into the round (`briefing_time` + 600 s into the demo), a team bleeds when every flag but its mains is the enemy's. AAS flags fall in route order, so the enemy then holds the team's last flag. A neutral flag the enemy held before counts as the enemy's.
+- Mains are uncapturable in the config, which the demo does not carry either. They are taken as each team's flags at round start with the smallest radius, ties included (several on Beirut, Adak, Vadso City, Belyaevo Alternative).
+- Misses show as `Unexplained`, never as a false `Bleed` (`docs/api/tickets.md`, Bleed). A flag table from the map configs would fix most; it is in `issues/backlog.md`.
 
 ## Entries
 
@@ -131,5 +132,4 @@ Attribution is not a fact of the demo. The game credits the last hitter for the 
 - A cost is capped by the tickets the team had left: a team on 2 tickets losing a 10-ticket tank loses 2. The matcher expects `max(cost, -remaining_before)`. Demos may let tickets go below 0; the ledger clamps at 0, as the game shows.
 - A down's `Tickets` follows its `Kill` directly: both are written by `PlayerKilled` listeners, run one after another in a fixed order, tracker first. Pairing uses this only to give a ticket right after a `Kill` to its victim.
 - A `Kill` without a ticket yields nothing. Seen on a bugged map where one team started at 4 tickets and later downs charged nothing.
-- The bleed flag table holds the map versions of the current install. A demo from a map version whose flags moved does not match by position and fails loudly rather than picking a wrong flag.
 - Not supported: one-life events (a death and a ban in one frame show as one change for two tickets), tickets overridden on the server, custom ticket costs.

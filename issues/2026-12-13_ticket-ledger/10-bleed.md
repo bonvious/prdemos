@@ -6,20 +6,21 @@
 
 ## What to build
 
-A residual on top of an explained `Tickets` message becomes `Bleed` only while the team bleeds: the enemy holds its bleed flag, it is not capping it back, and 10 minutes of the round have passed. Each team's bleed flag comes from a table committed as package data, extracted once from the game install's map configs by a script in `scripts/`. A layer missing from the table has no bleed, so its drift shows as `Unexplained`.
+A residual on top of an explained `Tickets` message becomes `Bleed` while the team bleeds, otherwise `Unexplained`. The demo carries neither area values nor which flags are mains, so bleed is judged from flag ownership at each of the team's `Tickets` messages: from 10 minutes into the round, a team bleeds when every flag but its mains is the enemy's, a neutral flag the enemy held before counting as the enemy's. Mains are each team's flags at round start with the smallest radius, ties included. A flag table from the map configs was planned and deferred to `issues/backlog.md` (grill branch 5).
 
 ## Acceptance criteria
 
-- [ ] `scripts/` holds the extractor: it reads `areaValueTeamN` from every layer's `gameplayobjects.con` in the install and writes the table (format and key settled in `issues/2026-12-15_grill_ledger-implementation.md`, branch 5)
-- [ ] The table also carries each flag's capture cost (`enemyTicketLossWhenCaptured`) and the mode's default (`TICKETS_CP`: 30 AAS, 10 skirmish, 0 coop), so `FlagLoss` gets the table cost and drift is split off, as for vehicles
-- [ ] The table ships as package data; the library never needs the game installed
-- [ ] Demo flags match table flags by position; a demo whose flags do not match fails loudly rather than picking a wrong flag
-- [ ] A team bleeds from the `FlagUpdate` where the enemy takes its bleed flag, at least `briefing_time` + 600 s into the demo, until the `FlagUpdate` that neutralizes it
-- [ ] A residual on an explained message while the team bleeds becomes a `Bleed` entry; otherwise `Unexplained`
-- [ ] A message with no evidence stays whole as `Unexplained`, drift included
+- [x] `FlagLoss` is charged the mode's cost (30 AAS, 10 skirmish) and drift is split off, as for vehicles
+- [x] Mains are each team's smallest-radius flags at round start, ties included; checked on Beirut, Adak, Vadso City, Belyaevo Alternative and the Falklands
+- [x] A team bleeds when every flag but its mains is the enemy's, at least `briefing_time` + 600 s into the demo; holding a flag again stops it
+- [x] A residual on an explained message while the team bleeds becomes a `Bleed` entry; otherwise `Unexplained`
+- [x] A message with no evidence stays whole as `Unexplained`, drift included
+- [x] A ticket without its `Kill` is a soldier's at -1, or more while the team bleeds
 - [x] `docs/tickets.md` Ticket bleed fixed: an enemy starting to cap a bleed flag does not start a bleed; recapping one stops it (backlog item)
-- [ ] Tests: bleed while the enemy holds the bleed flag, no bleed before 10 minutes, no bleed on an unknown layer
-- [ ] README and `docs/tickets.md` updated for what this slice adds
+- [x] Tests: bleed once the enemy holds every flag but the main, no bleed before 10 minutes, none while a flag the enemy never held is neutral, a flag neutralized back still counts, holding a flag again stops it, tied mains
+- [x] Missed bleed cases recorded in `issues/backlog.md` (flag table item)
+- [x] README, `docs/tickets.md` and `docs/api/tickets.md` updated for what this slice adds
+- [x] Coop dropped: not supported
 
 ## Blocked by
 

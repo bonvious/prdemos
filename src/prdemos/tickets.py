@@ -124,11 +124,9 @@ class Bleed:
     """Drift on top of an explained ticket change of a team that bleeds.
 
     Bleed takes tickets without a message, so it folds into the team's next
-    `Tickets` message. A team bleeds while the enemy holds every flag but the
-    team's mains, 10 minutes into the round: AAS flags fall in route order,
-    so by then the enemy holds the team's last flag. A flag the team
-    neutralized back counts as the enemy's. Bleed while the team holds a
-    flag again, or before its next ticket, is not seen: that drift is
+    `Tickets` message. Who bleeds is judged from flag ownership at that
+    message, 10 minutes into the round. Bleed the flags do not show, or that
+    stops before the team's next ticket, is missed: that drift is
     `Unexplained`.
     """
 
@@ -618,8 +616,11 @@ class _TicketTracer:
     def _bleeding(self, team: int) -> bool:
         """Whether the enemy holds every flag but the team's mains.
 
-        A neutral flag the enemy held before counts as the enemy's: the team
-        neutralized it back, so the enemy's route has passed it.
+        AAS flags fall in route order, so by then the enemy holds the team's
+        last flag, the one that makes it bleed. A neutral flag the enemy held
+        before counts as the enemy's: the team neutralized it back, so the
+        enemy's route has passed it. A neutral flag the enemy never held, or
+        one the team holds again, means no bleed.
         """
         if self._state.time < self._bleed_allowed_from:
             return False
@@ -655,9 +656,12 @@ def _distinct(players: Iterable[PlayerSnapshot]) -> tuple[PlayerSnapshot, ...]:
 def _mains(flags: Iterable[FlagListRecord]) -> frozenset[int]:
     """Each team's mains: its flags at round start with the smallest radius.
 
-    A heuristic. A main's config usually sets no radius and the tracker
-    writes 1, but Omaha Beach's US main has 10. Ties are all mains: Beirut's
-    Russians have two.
+    A heuristic: a main is a flag its config makes uncapturable
+    (`unableToChangeTeam`), which the demo does not carry. Its radius is
+    usually unset, which the tracker writes as 1, but some are 0, 10 or 100.
+    Ties are all mains: Beirut's Russians have two, Belyaevo's Alternative
+    layer three a side. An uncapturable flag bigger than the mains, as on the
+    Falklands, is taken for a flag, so that team's bleed is missed.
     """
     mains: set[int] = set()
     for team in (1, 2):
