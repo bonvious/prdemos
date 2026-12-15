@@ -34,7 +34,7 @@ Decided 2026-12-15 in `issues/2026-12-14_grill_ledger-mechanism.md`, with the al
 | down to dead, -1, ticket in the change's frame or up to 2 frames later | `Death`, with who downed them |
 | up or down to disconnected, -1 | `Death(disconnected=True)`, with who downed them if down |
 | `VehicleDestroyed` of that team's costed vehicle, ticket right after it | `VehicleLoss`, charged the table cost; the rest of the delta is drift |
-| `FlagUpdate`: that team's flag taken | `FlagLoss` |
+| capture `FlagUpdate` right after the ticket, of a flag the team held before it went neutral | `FlagLoss`, the observed delta until slice 10 |
 | residual on top of an explained message while the team bleeds | `Bleed` |
 | nothing | `Unexplained`, with team and candidates |
 
@@ -80,7 +80,7 @@ ledger.entries
 ```
 
 - `ledger()` is eager: one pass over `GameState.advance()`, as in Mechanism. No lookahead buffer, no seeking.
-- `GameState` stays a forward-only generator of frames (001). It tracks only what the ledger needs for now: players (team, squad, status, health, seat), vehicles (team, type, occupants) and flags (owner). Work stays in the `tickets` module until it is a fact of the game, means the same to every consumer and is easy to get wrong when redone; a count of consumers alone is not the test.
+- `GameState` stays a forward-only generator of frames (001). It tracks only what the ledger needs for now: players (team, squad, status, health, seat), vehicles (team, type, occupants) and flags (owner, and `last_owner`, the team that held it before it last went neutral: the game charges that team when the other one captures). Work stays in the `tickets` module until it is a fact of the game, means the same to every consumer and is easy to get wrong when redone; a count of consumers alone is not the test.
 - No views. Summing by team, player or squad and choosing who gets credit are analysis, so they live with each consumer (notebook, bot). Shared analysis code comes only once two consumers want the same reading.
 - No pandas; formatting for print or Discord lives outside the module.
 

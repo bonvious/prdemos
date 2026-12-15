@@ -11,6 +11,7 @@ A residual on top of an explained `Tickets` message becomes `Bleed` only while t
 ## Acceptance criteria
 
 - [ ] `scripts/` holds the extractor: it reads `areaValueTeamN` from every layer's `gameplayobjects.con` in the install and writes the table (format and key settled in `issues/2026-12-15_grill_ledger-implementation.md`, branch 5)
+- [ ] The table also carries each flag's capture cost (`enemyTicketLossWhenCaptured`) and the mode's default (`TICKETS_CP`: 30 AAS, 10 skirmish, 0 coop), so `FlagLoss` gets the table cost and drift is split off, as for vehicles
 - [ ] The table ships as package data; the library never needs the game installed
 - [ ] Demo flags match table flags by position; a demo whose flags do not match fails loudly rather than picking a wrong flag
 - [ ] A team bleeds from the `FlagUpdate` where the enemy takes its bleed flag, at least `briefing_time` + 600 s into the demo, until the `FlagUpdate` that neutralizes it

@@ -2,6 +2,7 @@
 
 from prdemos import tickets
 from prdemos._game_state import (
+    Flag,
     GameState,
     Player,
     PlayerSnapshot,
@@ -74,6 +75,7 @@ __all__ = [
     "DodList",
     "DodListRecord",
     "DodPoint",
+    "Flag",
     "FlagList",
     "FlagListRecord",
     "FlagUpdate",

@@ -8,18 +8,25 @@ bleed drift yields two. Game rules: docs/tickets.md. Design:
 issues/2026-12-13_ticket-ledger/design.md.
 
 `ledger()` is the only door. Behind it `_TicketTracer` walks the round once,
-frame by frame, and charges each ticket to the soldier status change or the
-vehicle loss that cost it. Flags and area attacks come later and stay
-`Unexplained` until then.
+frame by frame, and charges each ticket to the soldier status change, the
+vehicle loss or the flag capture that cost it. Area attacks come later and
+stay `Unexplained` until then.
 """
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import chain
 from pathlib import Path
 
 from prdemos._game_state import GameState, PlayerSnapshot, Status, VehicleSnapshot
-from prdemos._messages import Kill, Message, ServerDetails, Tickets, VehicleDestroyed
+from prdemos._messages import (
+    FlagUpdate,
+    Kill,
+    Message,
+    ServerDetails,
+    Tickets,
+    VehicleDestroyed,
+)
 from prdemos._reader import read
 from prdemos._vehicles import ticket_cost
 
@@ -28,6 +35,7 @@ __all__ = [
     "Death",
     "Down",
     "Entry",
+    "FlagLoss",
     "Ledger",
     "Uncharged",
     "Unexplained",
@@ -89,6 +97,20 @@ class VehicleLoss:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class FlagLoss:
+    """A flag the team held, captured by the enemy after neutralizing it.
+
+    Charged the observed delta: a flag's cost can be overridden per map,
+    and the demo does not carry it.
+    """
+
+    frame: int  # the capture's FlagUpdate message's
+    time: float  # seconds since the first message of the demo, staging included
+    flag: int  # the map's ControlPointID; `GameState.flag(id)` has where it is
+    capturing_team: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Bleed:
     """Drift on top of an explained ticket change while the team bleeds.
 
@@ -118,7 +140,7 @@ class Entry:
     team: int  # team whose tickets changed: 1 = opfor, 2 = blufor (see ServerDetails)
     delta: int  # signed change, negative for a loss
     remaining: int  # the team's tickets after the change, clamped at 0
-    cause: Down | Death | VehicleLoss | Bleed | Unexplained
+    cause: Down | Death | VehicleLoss | FlagLoss | Bleed | Unexplained
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -129,7 +151,7 @@ class Uncharged:
     that time are left out. Not an entry: it changed no ticket count.
     """
 
-    loss: Down | Death | VehicleLoss
+    loss: Down | Death | VehicleLoss | FlagLoss
     candidate: bool  # offered with others to an `Unexplained`, maybe its ticket
 
 
@@ -175,7 +197,8 @@ class _Pending:
         return self.loss.victim.nick
 
 
-type _Cause = Down | Death | VehicleLoss | Bleed | Unexplained
+type _Cause = Down | Death | VehicleLoss | FlagLoss | Bleed | Unexplained
+type _EventLoss = VehicleLoss | FlagLoss  # paired with its ticket by message order
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -188,7 +211,7 @@ class _TicketChange:
     before: int  # clamped at 0
     after: int  # clamped at 0
     killed: str | None  # nick of the victim of the Kill written right before
-    vehicle: VehicleLoss | None  # the team's vehicle loss written right before
+    paired: _EventLoss | None  # the loss its message order pairs it with
 
     @property
     def delta(self) -> int:
@@ -223,7 +246,7 @@ class _TicketTracer:
         self._pending: list[_Pending] = []  # oldest first
         self._entries: list[Entry] = []
         self._expired: list[_Pending] = []  # losses no ticket charged
-        self._lost_vehicles: list[VehicleLoss] = []  # vehicle losses no ticket charged
+        self._unpaired: list[_EventLoss] = []  # event losses no ticket charged
         # Frame of the first Tickets at 0 or below: the round is ending, and
         # the game takes no ticket after it (docs/tickets.md, Round end)
         self._ending: int | None = None
@@ -249,9 +272,9 @@ class _TicketTracer:
             if not self._maybe_free(p.loss.frame + TICKET_WAIT_FRAMES)
         ]
         uncharged += (
-            Uncharged(loss=v, candidate=False)
-            for v in self._lost_vehicles
-            if not self._maybe_free(v.frame)
+            Uncharged(loss=e, candidate=False)
+            for e in self._unpaired
+            if not self._maybe_free(e.frame)
         )
         return Ledger(
             entries=tuple(self._entries),
@@ -264,8 +287,9 @@ class _TicketTracer:
         """The frame's tickets in message order, and its Kills by victim nick.
 
         Pairing by message order is decided here, while the order is at hand:
-        a ticket right after a Kill or a vehicle loss of its team. A costed
-        vehicle loss with no ticket right after it is kept as uncharged.
+        a ticket right after a Kill or a vehicle loss of its team, or right
+        before a capture of a flag its team held. A costed event loss with
+        no such ticket is kept as uncharged.
         """
         tickets: list[_TicketChange] = []
         kills: dict[str, Kill] = {}
@@ -275,17 +299,19 @@ class _TicketTracer:
             if vehicle is not None and not (
                 isinstance(message, Tickets) and message.team == vehicle.vehicle.team
             ):
-                self._lost_vehicles.append(vehicle)
+                self._unpaired.append(vehicle)
                 vehicle = None
             match message:
                 case VehicleDestroyed():
                     vehicle = self._vehicle_loss(message)
+                case FlagUpdate():
+                    self._pair_flag(self._flag_loss(message), previous, tickets)
                 case Kill(victim=slot):
                     victim = self._state.player(slot)
                     if victim is not None:
                         kills.setdefault(victim.nick, message)
                 case Tickets(team=team, tickets=count):
-                    after = max(count, 0)
+                    before, after = self._remaining[team], max(count, 0)
                     if count <= 0 and self._ending is None:
                         self._ending = self._state.frame
                     tickets.append(
@@ -293,18 +319,68 @@ class _TicketTracer:
                             frame=self._state.frame,
                             time=self._state.time,
                             team=team,
-                            before=self._remaining[team],
+                            before=before,
                             after=after,
-                            killed=self._kill_victim(previous, team),
-                            vehicle=vehicle,
+                            # Against the raw count: a team at 0 still loses
+                            killed=self._kill_victim(previous, team)
+                            if count < before
+                            else None,
+                            paired=vehicle,
                         )
                     )
                     self._remaining[team] = after
                     vehicle = None
             previous = message
         if vehicle is not None:
-            self._lost_vehicles.append(vehicle)
+            self._unpaired.append(vehicle)
         return tickets, kills
+
+    def _flag_loss(self, message: FlagUpdate) -> FlagLoss | None:
+        """The loss a capture makes, if the game charges for it.
+
+        The game charges the team that held the flag before it went neutral,
+        when the other team captures (`onCPStatusChange`, realityflags.py:357).
+        """
+        f = self._state.flag(message.id)
+        if (
+            message.new_owner == 0
+            or f is None
+            or f.last_owner in (None, message.new_owner)
+        ):
+            return None
+        return FlagLoss(
+            frame=self._state.frame,
+            time=self._state.time,
+            flag=f.id,
+            capturing_team=message.new_owner,
+        )
+
+    def _pair_flag(
+        self,
+        loss: FlagLoss | None,
+        previous: Message | None,
+        tickets: list[_TicketChange],
+    ) -> None:
+        """Pair a flag loss with the ticket right before its `FlagUpdate`.
+
+        The game takes the tickets before it fires the event the tracker
+        writes the capture on, so the ticket comes first. Without that
+        ticket, the loss is uncharged.
+        """
+        if loss is None:
+            return
+        last = tickets[-1] if tickets else None
+        if (
+            isinstance(previous, Tickets)
+            and last is not None
+            and last.team != loss.capturing_team
+            and last.delta < 0
+            and last.killed is None
+            and last.paired is None
+        ):
+            tickets[-1] = replace(last, paired=loss)
+        else:
+            self._unpaired.append(loss)
 
     def _vehicle_loss(self, message: VehicleDestroyed) -> VehicleLoss | None:
         """The loss a `VehicleDestroyed` makes, if the game charges for it.
@@ -333,7 +409,9 @@ class _TicketTracer:
         """Nick of the victim of a Kill written right before a team's ticket.
 
         The tracker's `PlayerKilled` listener runs before the game mode's,
-        so a down's ticket directly follows its Kill.
+        so a down's ticket directly follows its Kill. Only a loss pairs:
+        every ticket change but bleed has its own message, so a gain right
+        after a Kill is something else, and the down's ticket comes apart.
         """
         if not isinstance(previous, Kill):
             return None
@@ -423,7 +501,7 @@ class _TicketTracer:
             if down is not None:
                 charged[i] = down
                 self._pending.remove(down)
-        vehicles = {i for i, t in enumerate(tickets) if t.vehicle is not None}
+        paired = {i for i, t in enumerate(tickets) if t.paired is not None}
         candidates: dict[int, tuple[PlayerSnapshot, ...]] = {}
         for team in (1, 2):
             # A soldier ticket without its Kill is exactly -1: a bigger loss
@@ -433,15 +511,15 @@ class _TicketTracer:
                 for i, t in enumerate(tickets)
                 if t.team == team
                 and i not in charged
-                and i not in vehicles
+                and i not in paired
                 and t.delta == -1
             ]
             self._pair_lone(lone, team, charged, candidates)
         for i, t in enumerate(tickets):
             if i in charged:
                 self._emit_charged(t, charged[i].loss, -1)
-            elif t.vehicle is not None:
-                self._emit_charged(t, t.vehicle, ticket_cost(t.vehicle.vehicle.name))
+            elif t.paired is not None:
+                self._emit_charged(t, t.paired, _cost(t.paired, t))
             else:
                 cause = Unexplained(candidates=candidates.get(i, ()))
                 self._entries.append(t.entry(t.delta, t.after, cause))
@@ -482,7 +560,7 @@ class _TicketTracer:
         )
 
     def _emit_charged(
-        self, t: _TicketChange, loss: Down | Death | VehicleLoss, cost: int
+        self, t: _TicketChange, loss: Down | Death | _EventLoss, cost: int
     ) -> None:
         """The loss's entry, after any drift folded into the same message.
 
@@ -521,3 +599,16 @@ def _distinct(players: Iterable[PlayerSnapshot]) -> tuple[PlayerSnapshot, ...]:
     for p in players:
         seen.setdefault(p.nick, p)
     return tuple(seen.values())
+
+
+def _cost(loss: _EventLoss, t: _TicketChange) -> int:
+    """What the game charges for an event loss, signed like a delta.
+
+    A vehicle costs the table's amount. A flag's cost is not in the demo
+    (per-map overrides), so it is the observed delta, bleed included.
+    """
+    match loss:
+        case VehicleLoss(vehicle=v):
+            return ticket_cost(v.name)
+        case FlagLoss():
+            return t.delta

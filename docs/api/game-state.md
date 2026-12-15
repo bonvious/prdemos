@@ -28,3 +28,9 @@ for messages in state.advance():
 - A `Vehicle` is updated in place, like a `Player`: `name` (the root template, lowercased), `type` (the game's `VehicleType`, see `docs/api/vehicles.md`), `team`, `health` (as written: -1 a wreck), `occupants` (the `Player`s inside, in order of getting in) and `last_driver` (the last player in seat 0, kept after they get out).
 - `vehicle.destroyed` is the vehicle as of its `VehicleDestroyed` message, a frozen `VehicleSnapshot` with who was inside and their seats; None while in play. It is taken at the message because the frame's `PlayerUpdate`, written after it, already has the occupants out. The tracker writes the same message when it removes a vehicle without a destruction: a deployable taken down, or a vehicle that vanished from the engine, as on some despawns. `vehicle.vanished` is True for the latter: the tracker found it gone at its own update and wrote the message after the frame's `PlayerUpdate`, so no game event destroyed it and no ticket was taken.
 - `vehicle.snapshot()` gives a `VehicleSnapshot` at any moment: the vehicle's fields, its occupants and last driver as `PlayerSnapshot`s, and `is_wreck`.
+
+## Flags
+
+- `state.flags` holds the round's flags in the order the tracker listed them; `state.flag(id)` finds one by its id, the map's `ControlPointID`. The tracker lists them once, at round start, and writes each neutralize and capture after that. Flags never move.
+- A `Flag` is updated in place: `id`, `position`, `radius`, `owner` (0 neutral, else the team holding it) and `last_owner`.
+- `last_owner` is the team that held the flag before it last went neutral, kept through the capture that follows; None while it never has. The game takes tickets from it when the other team captures, so a flag neutral at the start costs nothing on its first capture, and a flag won back by its owner costs nothing.

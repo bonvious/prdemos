@@ -24,7 +24,9 @@ pip install git+https://github.com/bonvious/prdemos
 
 ## Usage
 
-### Read raw messages
+Everything public is in the `prdemos` namespace. 
+
+### Reading raw messages
 ```python
 import prdemos as prd
 
@@ -38,7 +40,7 @@ for msg in prd.read("tracker.PRdemo"):
             print(f"{names.get(a, a)} killed {names.get(v, v)} with {w}")
 ```
 
-Everything public is in the `prdemos` namespace; the modules inside the package are private and can change. `prd.read(path)` opens a demo file and yields its messages; `prd.parse(data)` does the same for bytes already decompressed. Message types: [docs/api/messages.md](docs/api/messages.md). Reading: [docs/api/reader.md](docs/api/reader.md), [docs/api/parser.md](docs/api/parser.md).
+`prd.read(path)` opens a demo file and yields its messages; `prd.parse(data)` does the same for bytes already decompressed. Message types: [docs/api/messages.md](docs/api/messages.md). Reading: [docs/api/reader.md](docs/api/reader.md), [docs/api/parser.md](docs/api/parser.md).
 
 ### Game state (in development)
 

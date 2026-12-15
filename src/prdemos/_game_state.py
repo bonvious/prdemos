@@ -14,12 +14,16 @@ from enum import StrEnum, auto
 
 from prdemos._messages import (
     TICKS_UNIT_SECONDS,
+    FlagList,
+    FlagListRecord,
+    FlagUpdate,
     Message,
     PlayerAdd,
     PlayerRemove,
     PlayerUpdate,
     PlayerUpdateRecord,
     PlayerVehicle,
+    Position,
     Ticks,
     VehicleAdd,
     VehicleDestroyed,
@@ -246,6 +250,24 @@ class VehicleSnapshot:
         return self.health == _WRECK_HEALTH
 
 
+@dataclass(slots=True, eq=False, kw_only=True)
+class Flag:
+    """A control point of the round, updated in place every frame.
+
+    The tracker lists the flags once, at round start, and writes each
+    neutralize and capture after that. Read-only for consumers: `GameState`
+    writes it.
+    """
+
+    id: int  # the map's ControlPointID
+    position: Position
+    radius: int
+    owner: int  # 0 neutral, else the team holding it
+    # Who held it before it last went neutral; the game charges them when
+    # the other team captures (docs/tickets.md)
+    last_owner: int | None = None
+
+
 class GameState:
     """The state of a round as of the current frame.
 
@@ -263,6 +285,7 @@ class GameState:
         self._players: dict[int, Player] = {}  # slot id -> current holder
         self._everyone: dict[str, Player] = {}  # nick -> player, departed included
         self._vehicles: dict[int, Vehicle] = {}  # id -> vehicle, destroyed included
+        self._flags: dict[int, Flag] = {}  # id -> flag, in the tracker's order
         self._players_updated = False  # this frame's PlayerUpdate has come
 
     @property
@@ -295,6 +318,15 @@ class GameState:
         """The vehicle with this id, destroyed ones included; None if never seen."""
         return self._vehicles.get(id)
 
+    @property
+    def flags(self) -> tuple[Flag, ...]:
+        """The round's flags, in the order the tracker listed them."""
+        return tuple(self._flags.values())
+
+    def flag(self, id: int) -> Flag | None:  # noqa: A002 - matches the message field name
+        """The flag with this id; None if not listed."""
+        return self._flags.get(id)
+
     def advance(self) -> Iterator[tuple[Message, ...]]:
         """Yield each step's messages, the closing Ticks excluded.
 
@@ -316,7 +348,7 @@ class GameState:
                 pending.append(msg)
         yield tuple(pending)
 
-    def _apply(self, msg: Message) -> None:
+    def _apply(self, msg: Message) -> None:  # noqa: C901 - a flat dispatch, one arm per message type
         match msg:
             case PlayerAdd(players=records):
                 for r in records:
@@ -334,6 +366,10 @@ class GameState:
                 self._update_vehicles(records)
             case VehicleDestroyed(id=vid):
                 self._destroy(vid)
+            case FlagList(flags=records):
+                self._list_flags(records)
+            case FlagUpdate(id=fid, new_owner=owner):
+                self._change_owner(fid, owner)
             case _:
                 pass
 
@@ -369,6 +405,21 @@ class GameState:
         if v is not None and v.destroyed is None:
             v.destroyed = v.snapshot()
             v.vanished = self._players_updated
+
+    def _list_flags(self, records: list[FlagListRecord]) -> None:
+        self._flags = {
+            r.id: Flag(id=r.id, position=r.position, radius=r.radius, owner=r.owner)
+            for r in records
+        }
+
+    def _change_owner(self, fid: int, owner: int) -> None:
+        f = self._flags.get(fid)
+        if f is None:
+            msg = f"flag {fid} changed owner, never listed"
+            raise ValueError(msg)
+        if owner == 0:
+            f.last_owner = f.owner
+        f.owner = owner
 
     def _seat(self, p: Player, seat: PlayerVehicle) -> None:
         """Move a player to the vehicle and seat an update writes, both sides."""

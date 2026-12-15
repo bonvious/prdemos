@@ -13,6 +13,9 @@ from prdemos import (
     VehicleSeat,
 )
 from prdemos._messages import (
+    FlagList,
+    FlagListRecord,
+    FlagUpdate,
     Kill,
     MapInfo,
     Message,
@@ -22,6 +25,7 @@ from prdemos._messages import (
     PlayerUpdate,
     PlayerUpdateRecord,
     PlayerVehicle,
+    Position,
     ServerDetails,
     TicketsTeam1,
     TicketsTeam2,
@@ -288,6 +292,37 @@ class TestVehicles:
             walk([joins(3, "a"), enters(3, 7, 0)])
 
 
+class TestFlags:
+    def test_last_owner_is_who_held_it_before_it_went_neutral(self):
+        listed = FlagList(
+            flags=[
+                FlagListRecord(id=i, owner=o, position=Position(0, 0, 0), radius=50)
+                for i, o in ((1, 0), (2, 1))
+            ]
+        )
+        updates = [
+            FlagUpdate(id=1, new_owner=2),  # neutral at the start, taken
+            FlagUpdate(id=2, new_owner=0),  # team 1's, neutralized
+            FlagUpdate(id=2, new_owner=2),  # and taken: team 1 pays
+            FlagUpdate(id=1, new_owner=0),
+            FlagUpdate(id=1, new_owner=2),  # won back: no one pays
+        ]
+        state = GameState([listed, *(m for u in updates for m in (Ticks(ticks=8), u))])
+        seen = [[(f.owner, f.last_owner) for f in state.flags] for _ in state.advance()]
+        assert seen == [
+            [(0, None), (1, None)],
+            [(2, None), (1, None)],
+            [(2, None), (0, 1)],
+            [(2, None), (2, 1)],
+            [(0, 2), (2, 1)],
+            [(2, 2), (2, 1)],
+        ]
+
+    def test_a_flag_never_listed_fails_loudly(self):
+        with pytest.raises(ValueError, match="never listed"):
+            walk([FlagUpdate(id=1, new_owner=0)])
+
+
 class TestLedger:
     def test_discrete_changes_become_unexplained(self):
         entries = ledger(
@@ -391,6 +426,12 @@ class TestSoldierTickets:
         # The tracker writes "?" when the game gives no weapon.
         result = play([kill(A, written), TicketsTeam1(tickets=299), downed(A)])
         assert rows(result.entries) == [("Down", 1, -1, 299, "a", "b", weapon, True)]
+
+    def test_a_gain_after_a_kill_is_not_its_down(self):
+        # Every change but bleed has its own message, so this one is no -1.
+        result = play([kill(A), TicketsTeam1(tickets=310), downed(A)])
+        assert rows(result.entries) == [("Unexplained", 1, 10, 310, ())]
+        assert [who(u.loss) for u in result.uncharged] == ["a"]
 
     def test_down_without_kill_takes_a_lone_ticket(self):
         result = play([TicketsTeam1(tickets=299), downed(A)])
