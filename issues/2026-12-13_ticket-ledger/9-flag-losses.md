@@ -8,7 +8,7 @@ Replaces `5-flag-losses.md`.
 
 ## What to build
 
-Flag ownership in `GameState` from `FlagList` and `FlagUpdate`, and `FlagLoss` entries in `_TicketTracer`: a flag ticket pairs with its `FlagUpdate` in the same frame, written after the ticket. No cappers are named.
+Flag ownership in `GameState` from `FlagList` and `FlagUpdate`, and `FlagLoss` entries in `_TicketTracer`: a flag ticket pairs with its `FlagUpdate` in the same frame, written after the ticket. The pairing is by message order, so it is decided in `_read`, with no pending queue. No cappers are named.
 
 ## Acceptance criteria
 

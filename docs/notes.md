@@ -4,8 +4,10 @@ Human notes. No AI writes this doc.
 - Reconsider imports structure
 - Investigate phantom ids
 - Confirm that rhib doesnt cost tickets
+- Admin kills? Enemy kit kills
 
 ### Ideas
+- Return flat player and PlayerSnapshot? Indicate that they are same with a protocol maybe if its needed?
 - Backwards iteration
 - Seek to tick
 - Clone state
