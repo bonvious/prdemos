@@ -16,7 +16,7 @@ A residual on top of an explained `Tickets` message becomes `Bleed` only while t
 - [ ] A team bleeds from the `FlagUpdate` where the enemy takes its bleed flag, at least `briefing_time` + 600 s into the demo, until the `FlagUpdate` that neutralizes it
 - [ ] A residual on an explained message while the team bleeds becomes a `Bleed` entry; otherwise `Unexplained`
 - [ ] A message with no evidence stays whole as `Unexplained`, drift included
-- [ ] `docs/tickets.md` Ticket bleed fixed: an enemy starting to cap a bleed flag does not start a bleed; recapping one stops it (backlog item)
+- [x] `docs/tickets.md` Ticket bleed fixed: an enemy starting to cap a bleed flag does not start a bleed; recapping one stops it (backlog item)
 - [ ] Tests: bleed while the enemy holds the bleed flag, no bleed before 10 minutes, no bleed on an unknown layer
 - [ ] README and `docs/tickets.md` updated for what this slice adds
 

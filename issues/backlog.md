@@ -9,4 +9,3 @@ One-liners too small for their own issue. Promote one to a file when work starts
 - `tickets.py` comment "health 0: no soldier" is wrong: 0 is also an up soldier below 1 HP or a down soldier.
 - Reading and walking a demo runs at about 0.6 s per MB. Profile once it matters.
 - A down written with health 0 reads as dead in `Status`; one ticket in its frame instead of two would tell it apart.
-- `docs/tickets.md` Ticket bleed says an enemy starting to cap a team's last flag starts its bleed. On Saaremaa Winter the bleed flag gives its owner no `areaValue`, so the cap start changes nothing; recapping an enemy-held bleed flag is what stops a bleed.

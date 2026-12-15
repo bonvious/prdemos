@@ -8,7 +8,16 @@ Values are from `realityconfig_public.py`; other server configs can override the
 
 Every discrete ticket change goes through `PRGameMode.addTickets(team, delta)` (`realitygamemode.py:230`). It fires `TicketsChanged`, and the tracker writes `TicketsTeam1` / `TicketsTeam2` with the new remaining count (`realitytracker.py:242, 289`). The delta is not written; it is the difference from the previous message for that team.
 
-`addTickets` ignores a zero delta, a team other than 1 or 2, and any change during the 5 s round-ending window (`g_end`).
+`addTickets` ignores a zero delta, a team other than 1 or 2, and any change while the round is ending (`g_end`).
+
+## Round end
+
+When a team reaches 0 tickets or time runs out, `endGame` (`realitygamemode.py:179-195`) sets `g_end` and ends the round 5 s later; only then does the tracker write `RoundEnd` and close the file. The game plays on in those 5 s: downs and deaths happen and are written, but take no tickets. Measured on the 120 newest pub AAS demos (2025-2026):
+
+- 98 have a `Tickets` message at 0 or below. `RoundEnd` follows 4.7-5.4 s later, with 0-13 `Kill`s in between. In 19 of them more tickets follow the zero (1-12 messages, the losing team's), all in the same frame as it, never later.
+- 21 end with no `Tickets` at 0. In 20, `RoundEnd` comes 5.0-13.9 s after the last `Tickets`: the losing team bled out, which writes no message, so the demo shows the end only as `RoundEnd`. One ended 0.6 s after its last `Tickets` with hundreds left on both sides, likely stopped by an admin.
+- 1 has no `RoundEnd`.
+- None reached the time limit.
 
 
 ## Sources
@@ -36,12 +45,12 @@ Consequences:
 `updateTicketLoss` (`realityflags.py:132-201`) reruns every 15 s and on flag changes. The rate comes from `calcTicketLossForTeam` (`realitygamemode.py:160`):
 
 - A team bleeds when the enemy's summed `areaValue` is at least 100 and larger than its own. The rate is the map's default loss per minute scaled by the difference / 100.
-- A flag whose `takeOverChangePerSecond` is negative is left out of both sums (`realityflags.py:138`). That rate turns negative as soon as an enemy starts capping it, so a flag stops counting for its owner when the cap starts, not when it falls. On a team's last flag this starts the bleed while the team still holds it. Older game versions may not have this.
+- A flag whose `takeOverChangePerSecond` is negative, one being capped back, is left out of both sums (`realityflags.py:138`). So recapping an enemy-held bleed flag stops the bleed before the flag falls. An enemy starting to cap a team's own bleed flag changes nothing: the flag gives its owner no `areaValue` (Saaremaa Winter, `gameplayobjects.con`).
 - No bleed for the first 10 minutes of a round (`BLEED_ROUNDSTART_DELAY`; coop servers use their own delay).
 - Once a team bleeds, a multiplier grows 1.28x per minute after a 2-minute delay, clamped to 0.1-10. Maps with a `dummy_useOldBleedSystem` object keep it at 1.
 - A team holding no flags with no living players bleeds at the end-of-round rate instead.
 
-On many maps the `areaValue`s are set so this works out to "bleeding once the last flag is lost or being capped". That is map config, not the rule. Demos don't carry `areaValue` or cap progress: `FlagListRecord` has owner, position and radius only.
+On AAS maps the `areaValue`s are set so this works out to: a team bleeds while the enemy holds its bleed flag (its last flag, not counting main, the one valued for the enemy), it is not capping it back, and 10 minutes have passed. A neutral flag counts for nobody. That is map config, not the rule. Demos don't carry `areaValue` or cap progress: `FlagListRecord` has owner, position and radius only.
 
 ## Vehicle ticket costs (`C['TICKETS']`)
 

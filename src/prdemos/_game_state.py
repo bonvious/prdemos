@@ -10,6 +10,7 @@ Tracker timing).
 
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
+from enum import StrEnum, auto
 
 from prdemos._messages import (
     TICKS_UNIT_SECONDS,
@@ -22,6 +23,8 @@ from prdemos._messages import (
     Ticks,
 )
 
+_DOWN_HEALTH = -2  # the tracker writes it for a man down (damage outside 0-100)
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class VehicleSeat:
@@ -30,6 +33,20 @@ class VehicleSeat:
     id: int  # vehicle id in the current frame
     seat_number: int
     seat_name: str
+
+
+class Status(StrEnum):
+    """Where a player's soldier is.
+
+    Worked out from the tracker's alive flag and health, because neither
+    says it alone: the flag is False for a down player too, and health is
+    written truncated, so a soldier up below 1 HP reads 0.
+    """
+
+    UP = auto()  # soldier on its feet
+    DOWN = auto()  # man down, can be revived
+    DEAD = auto()  # spawn screen: after a death, or not spawned yet
+    DISCONNECTED = auto()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -43,13 +60,14 @@ class PlayerState:
     """
 
     id: int  # slot at the time; slots are reused, so not an identity
-    name: str  # in-game name, clan tag included; tagless names start with a space
+    name: str  # as written: `PREFIX nick`, or ` nick` (leading space) without a prefix
     hash: str | None  # None when the server doesn't write it
     team: int = 0  # 1 or 2, 0 before the first assignment
     squad: int = 0  # 0 = no squad (commander if leader), 1-9 = squad
     is_squad_leader: bool = False  # with squad 0: the commander
-    # 0-100 alive, -2 wounded, 0 no soldier (dead, not spawned yet or left),
-    # -128 the game gave no value
+    status: Status = Status.DEAD  # the tracker's default: not alive, no soldier
+    # As written, so trust `status` instead: 0-100 truncated (an up soldier
+    # below 1 HP reads 0), -2 down, 0 no soldier, -128 the game gave no value
     health: int = 0
     vehicle: VehicleSeat | None = None  # None = on foot
     # The game's own counters, restored by the game when a player reconnects
@@ -58,6 +76,16 @@ class PlayerState:
     kills: int = 0
     deaths: int = 0  # skips teamkill victims, unlike tickets
 
+    @property
+    def prefix(self) -> str:
+        """Clan prefix, "" without one. Chosen in launcher; can change on reconnect."""
+        return self.name.rpartition(" ")[0]
+
+    @property
+    def nick(self) -> str:
+        """The account name: the name without the prefix. Never changes."""
+        return self.name.rpartition(" ")[2]
+
 
 @dataclass(slots=True, eq=False)
 class Player:
@@ -65,15 +93,16 @@ class Player:
 
     Identity is the object itself: a reconnect brings back the same
     `Player`, so a held reference always means the same person and `is`
-    compares people. The name is the key: unique among connected players.
+    compares people. The nick is the key: unique among connected players,
+    and kept when the prefix changes.
     """
 
     state: PlayerState  # as of the current frame
 
     @property
-    def name(self) -> str:
+    def nick(self) -> str:
         """The key: never changes for a `Player`."""
-        return self.state.name
+        return self.state.nick
 
 
 class GameState:
@@ -91,7 +120,7 @@ class GameState:
         self.frame = 0  # number of Ticks messages seen
         self.time = 0.0  # seconds since the first message of the demo
         self._players: dict[int, Player] = {}  # slot id -> current holder
-        self._everyone: dict[str, Player] = {}  # name -> player, departed included
+        self._everyone: dict[str, Player] = {}  # nick -> player, departed included
 
     @property
     def players(self) -> tuple[Player, ...]:
@@ -161,9 +190,9 @@ class GameState:
         a new player's state before any update applies.
         """
         fresh = PlayerState(id=slot, name=name, hash=player_hash)
-        p = self._everyone.get(name)
+        p = self._everyone.get(fresh.nick)
         if p is None:
-            p = self._everyone[name] = Player(fresh)
+            p = self._everyone[fresh.nick] = Player(fresh)
         else:
             p.state = fresh
         return p
@@ -176,7 +205,14 @@ def _leave(p: Player) -> None:
     game's rules instead. Team and counters stay as last written: the side
     they played for, and the score the game restores on reconnect.
     """
-    p.state = replace(p.state, health=0, vehicle=None, squad=0, is_squad_leader=False)
+    p.state = replace(
+        p.state,
+        status=Status.DISCONNECTED,
+        health=0,
+        vehicle=None,
+        squad=0,
+        is_squad_leader=False,
+    )
 
 
 def _update(p: Player, r: PlayerUpdateRecord) -> None:
@@ -189,6 +225,7 @@ def _update(p: Player, r: PlayerUpdateRecord) -> None:
         r.team is None
         and r.squad is None
         and r.is_squad_leader is None
+        and r.is_alive is None
         and r.health is None
         and r.vehicle is None
         and r.score is None
@@ -198,6 +235,7 @@ def _update(p: Player, r: PlayerUpdateRecord) -> None:
     ):
         return
     s = p.state
+    health = s.health if r.health is None else r.health
     p.state = PlayerState(
         id=s.id,
         name=s.name,
@@ -207,7 +245,11 @@ def _update(p: Player, r: PlayerUpdateRecord) -> None:
         is_squad_leader=(
             s.is_squad_leader if r.is_squad_leader is None else r.is_squad_leader
         ),
-        health=s.health if r.health is None else r.health,
+        status=_status(
+            up=s.status is Status.UP if r.is_alive is None else r.is_alive,
+            health=health,
+        ),
+        health=health,
         vehicle=s.vehicle if r.vehicle is None else _vehicle_seat(r.vehicle),
         score=s.score if r.score is None else r.score,
         teamwork_score=s.teamwork_score
@@ -216,6 +258,13 @@ def _update(p: Player, r: PlayerUpdateRecord) -> None:
         kills=s.kills if r.kills is None else r.kills,
         deaths=s.deaths if r.deaths is None else r.deaths,
     )
+
+
+def _status(*, up: bool, health: int) -> Status:
+    """The tracker's alive flag means up: False while down and while dead."""
+    if up:
+        return Status.UP
+    return Status.DOWN if health == _DOWN_HEALTH else Status.DEAD
 
 
 def _vehicle_seat(v: PlayerVehicle) -> VehicleSeat | None:
