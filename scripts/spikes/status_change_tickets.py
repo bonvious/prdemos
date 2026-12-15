@@ -1,39 +1,53 @@
 """Spike: do soldier status changes pair with -1 tickets locally?
 
-Usage: uv run python scripts/spikes/status_change_tickets.py DEMO...
+Usage: uv run python scripts/spikes/status_change_tickets.py \
+    [--cases FILE] DEMO...
 
-Status comes from the tracker's alive flag plus health, kept per slot from
-the raw PlayerUpdate records (GameState drops the flag): alive when
-`is_alive`, else wounded at health -2, else dead. Costly changes per team:
-alive to wounded, alive to dead, wounded to dead, and leaving while alive
-or wounded. Each -1 Tickets message is paired greedily with the nearest
-unclaimed costly change of its team within HORIZON frames. Prints the
-offset (change frame minus ticket frame) per kind, what stays unpaired on
-both sides, and losses bigger than 1 (vehicles, flags), left out here.
+Status is `PlayerState.status` (up, down, dead, disconnected), compared per
+nick against the previous frame. Costly changes per team: up to down, up to
+dead, down to dead, and leaving while up or down. Each -1 Tickets message
+is paired greedily with the nearest unclaimed costly change of its team
+within HORIZON frames. Prints per demo the offset (change frame minus ticket
+frame) per kind, what stays unpaired on both sides, losses bigger than 1
+(vehicles, flags; left out here) and the seconds the run took. With
+--cases, writes moments to check by eye as TSV: late down to dead pairs,
+unpaired changes and unpaired tickets, with the game clock as the viewer
+shows it (round length plus briefing minus elapsed time).
 
-An outright death (alive to dead) costs two tickets: the first run, one
-change each, left 78, 141 and 138 tickets unpaired, against 87, 142 and 140
-outright deaths. Counted twice, as below.
+An insta death (up to dead) costs two tickets: the first run, one change
+each, left 78, 141 and 138 tickets unpaired, against 87, 142 and 140 insta
+deaths. Counted twice, as below.
 
 Findings (2026-12-14, PRTA Falcon 2020, Alliance Yamalia 2026, U777 Burning
-Sands 2024; -1 tickets 696 / 1627 / 881):
+Sands 2024; -1 tickets 696 / 1627 / 881; status then read from the raw
+alive flag and health, as `Status` now does):
 - Unpaired -1 tickets: 1, 0, 1. The ledger leaves 26, 14, 30 Unexplained.
-- Every pair is in the ticket's own frame, except true deaths (wounded to
-  dead): the change is one frame before the ticket in 9, 42, 23 cases and
-  two frames before once (PRTA). No pair needs more than 2 frames.
-- Leaving alive or wounded pairs at offset 0 like any death.
-- Unpaired changes (no ticket): mostly alive to wounded, 26, 4, 9; Kills
-  that cost nothing, not checked further. Bigger losses (vehicles, flags,
-  maybe merged -1s) are not covered here.
+- Every pair is in the ticket's own frame, except down to dead: the change
+  is one frame before the ticket in 9, 42, 23 cases and two frames before
+  once (PRTA). No pair needs more than 2 frames.
+- Leaving while up or down pairs at offset 0 like any death.
+- Unpaired changes (no ticket): mostly up to down, 26, 4, 9; not checked
+  further. Bigger losses (vehicles, flags, maybe merged -1s) are not
+  covered here.
 """
 
-import sys
+import argparse
+import time
 from collections import Counter
 from dataclasses import dataclass
+from pathlib import Path
 
 import prdemos as prd
 
 HORIZON = 20
+S = prd.Status
+COSTLY = {
+    (S.UP, S.DOWN),
+    (S.UP, S.DEAD),
+    (S.DOWN, S.DEAD),
+    (S.UP, S.DISCONNECTED),
+    (S.DOWN, S.DISCONNECTED),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,8 +55,10 @@ class Change:
     """A costly status change of one player."""
 
     frame: int
+    time: float
     team: int
     kind: str
+    nick: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,77 +66,61 @@ class Loss:
     """A -1 Tickets message."""
 
     frame: int
+    time: float
     team: int
     after_kill: bool  # the message right before the Tickets is a Kill
 
 
-def status(*, alive: bool, health: int) -> str:
-    if alive:
-        return "alive"
-    return "wounded" if health == -2 else "dead"
+@dataclass(frozen=True, slots=True)
+class Run:
+    """What one demo gave."""
+
+    changes: list[Change]
+    losses: list[Loss]
+    big: Counter[int]
+    clock_zero: int  # round length plus briefing, seconds
 
 
-COSTLY = {
-    ("alive", "wounded"),
-    ("alive", "dead"),
-    ("wounded", "dead"),
-}
-
-
-def collect(path: str) -> tuple[list[Change], list[Loss], Counter[int]]:
+def collect(path: Path) -> Run:
     state = prd.GameState(prd.read(path))
-    alive: dict[int, bool] = {}
-    health: dict[int, int] = {}
-    team: dict[int, int] = {}
+    before: dict[str, prd.Status] = {}
     remaining: dict[int, int] = {}
     changes: list[Change] = []
     losses: list[Loss] = []
     big: Counter[int] = Counter()
+    clock_zero = 0
     for step in state.advance():
-        before = {s: status(alive=alive[s], health=health[s]) for s in alive}
-        left: list[int] = []
         previous: prd.Message | None = None
         for m in step:
             match m:
-                case prd.PlayerAdd():
-                    for a in m.players:
-                        alive[a.id], health[a.id] = False, 0
-                        before[a.id] = "dead"
-                case prd.PlayerRemove():
-                    left.append(m.id)
-                case prd.PlayerUpdate():
-                    for r in m.players:
-                        if r.is_alive is not None:
-                            alive[r.id] = r.is_alive
-                        if r.health is not None:
-                            health[r.id] = r.health
+                case prd.ServerDetails():
+                    clock_zero = m.round_length + m.briefing_time
                 case prd.Tickets():
                     old = remaining.get(m.team, m.tickets)
                     remaining[m.team] = m.tickets
                     if m.tickets - old == -1:
                         losses.append(
-                            Loss(state.frame, m.team, isinstance(previous, prd.Kill))
+                            Loss(
+                                state.frame,
+                                state.time,
+                                m.team,
+                                isinstance(previous, prd.Kill),
+                            )
                         )
                     elif m.tickets < old:
                         big[m.tickets - old] += 1
             previous = m
-        for s in left:
-            if before.get(s) in ("alive", "wounded") and s in team:
-                changes.append(Change(state.frame, team[s], f"leave {before[s]}"))
-            alive.pop(s, None)
-            health.pop(s, None)
-        team = {p.state.id: p.state.team for p in state.players}
-        for s, was in before.items():
-            if (
-                s in alive
-                and (was, now := status(alive=alive[s], health=health[s])) in COSTLY
-            ):
-                changes.append(Change(state.frame, team.get(s, 0), f"{was}>{now}"))
-                if (was, now) == ("alive", "dead"):  # down and death at once
-                    changes.append(
-                        Change(state.frame, team.get(s, 0), "alive>dead 2nd")
-                    )
-    return changes, losses, big
+        for p in state.everyone:
+            now = p.state.status
+            was = before.get(p.nick, S.DEAD)
+            before[p.nick] = now
+            if (was, now) not in COSTLY:
+                continue
+            c = Change(state.frame, state.time, p.state.team, f"{was}>{now}", p.nick)
+            changes.append(c)
+            if (was, now) == (S.UP, S.DEAD):  # down and death at once
+                changes.append(Change(c.frame, c.time, c.team, f"{c.kind} 2nd", c.nick))
+    return Run(changes, losses, big, clock_zero)
 
 
 def pair(
@@ -147,25 +147,54 @@ def pair(
     )
 
 
+def clock(zero: int, elapsed: float) -> str:
+    """The game clock as the viewer shows it."""
+    left = int(zero - elapsed)
+    return f"{left // 3600}:{left // 60 % 60:02d}:{left % 60:02d}"
+
+
 def main() -> None:
-    for path in sys.argv[1:]:
-        changes, losses, big = collect(path)
-        pairs, lone_t, lone_c = pair(changes, losses)
-        print(
-            f"{path[-60:]}\n  -1 tickets {len(losses)}, costly changes {len(changes)}"
-        )
-        print(f"  changes by kind: {dict(Counter(c.kind for c in changes))}")
+    args = argparse.ArgumentParser()
+    args.add_argument("--cases", type=Path)
+    args.add_argument("demos", nargs="+", type=Path)
+    a = args.parse_args()
+    rows: list[str] = []
+    for path in a.demos:
+        start = time.perf_counter()
+        run = collect(path)
+        seconds = time.perf_counter() - start
+        pairs, lone_t, lone_c = pair(run.changes, run.losses)
+        mb = path.stat().st_size / 1e6
+        print(f"{path.parent.name}/{path.name[-40:]}")
+        print(f"  {seconds:.1f} s, {mb:.1f} MB, -1 tickets {len(run.losses)}")
         offsets: dict[str, Counter[int]] = {}
         for t, c in pairs:
             offsets.setdefault(c.kind, Counter())[c.frame - t.frame] += 1
         for kind, cnt in sorted(offsets.items()):
             print(f"  paired {kind}: offsets {dict(sorted(cnt.items()))}")
         print(
-            f"  unpaired tickets {len(lone_t)}"
-            f" (after a Kill {sum(t.after_kill for t in lone_t)})"
+            f"  unpaired tickets {len(lone_t)}, changes {dict(Counter(c.kind for c in lone_c))}"
         )
-        print(f"  unpaired changes: {dict(Counter(c.kind for c in lone_c))}")
-        print(f"  losses bigger than 1 (left out): {dict(sorted(big.items()))}")
+        print(f"  bigger losses: {sum(run.big.values())}")
+        demo = f"{path.parent.name}/{path.name}"
+        for t, c in pairs:
+            if c.frame != t.frame:
+                rows.append(
+                    f"{demo}\t{clock(run.clock_zero, c.time)}\t{c.nick}"
+                    f"\t{c.team}\tlate ticket {t.frame - c.frame} frames, {c.kind}"
+                )
+        rows.extend(
+            f"{demo}\t{clock(run.clock_zero, c.time)}\t{c.nick}"
+            f"\t{c.team}\tno ticket, {c.kind}"
+            for c in lone_c
+        )
+        rows.extend(
+            f"{demo}\t{clock(run.clock_zero, t.time)}\t\t{t.team}"
+            f"\tticket without change, after Kill {t.after_kill}"
+            for t in lone_t
+        )
+    if a.cases:
+        a.cases.write_text("demo\tclock\tnick\tteam\twhat\n" + "\n".join(rows) + "\n")
 
 
 if __name__ == "__main__":
