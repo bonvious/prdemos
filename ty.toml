@@ -1,0 +1,2 @@
+[src]
+exclude = ["scripts/spikes/"]  # spikes may outlive the code they measured

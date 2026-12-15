@@ -75,6 +75,8 @@ Scripts:
 - `uv run python scripts/bench_read.py DEMO` times `prd.read()` over a full demo file.
 - `uv run python scripts/extract_fixture.py DEMO` cuts the first 50 messages of a demo into `tests/fixtures/small.PRdemo`, replacing the current test fixture.
 
+`scripts/spikes/` holds one-off measurements behind the facts and decisions in `docs/` and `issues/`. A spike records the code as it was when it ran and may stop working once that code changes, so `just check` lints spikes but does not type-check them.
+
 [docs/protocol-discrepancies.md](docs/protocol-discrepancies.md) lists where the tracker protocol spec and the realitytracker parser disagree, and which side prdemos follows.
 
 ## License

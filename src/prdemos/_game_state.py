@@ -193,6 +193,9 @@ class GameState:
         p = self._everyone.get(fresh.nick)
         if p is None:
             p = self._everyone[fresh.nick] = Player(fresh)
+        elif any(q is p for q in self._players.values()):
+            msg = f"{name!r} joined while {p.state.name!r} is connected: same nick"
+            raise ValueError(msg)
         else:
             p.state = fresh
         return p
