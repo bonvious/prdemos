@@ -58,7 +58,7 @@ for messages in state.advance():
 from prdemos import tickets
 
 for entry in tickets.ledger("tracker.PRdemo").entries:
-    print(entry.time, entry.team, entry.delta, type(entry).__name__)
+    print(entry.time, entry.team, entry.delta, type(entry.cause).__name__)
 ```
 
 ## Development

@@ -26,8 +26,8 @@ __all__ = [
     "Bleed",
     "Death",
     "Down",
+    "Entry",
     "Ledger",
-    "TicketEvent",
     "Uncharged",
     "Unexplained",
     "ledger",
@@ -38,18 +38,7 @@ UNKNOWN_WEAPON = "?"  # what the tracker writes for a Kill with no weapon
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class TicketEvent:
-    """Base of every ledger entry, for matching all of them at once."""
-
-    frame: int  # index of the frame holding the Tickets message
-    time: float  # seconds since the first message of the demo, staging included
-    team: int  # team whose tickets changed: 1 = opfor, 2 = blufor (see ServerDetails)
-    delta: int  # signed change, negative for a loss
-    remaining: int  # the team's tickets after the change, clamped at 0
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Down(TicketEvent):
+class Down:
     """A soldier going down: the first ticket of a soldier life ending.
 
     Wounded, or killed outright, which also yields a `Death` in the same
@@ -57,6 +46,8 @@ class Down(TicketEvent):
     an outright death also starts with a `Down`.
     """
 
+    frame: int  # when the status change was seen; its ticket may come later
+    time: float  # seconds since the first message of the demo, staging included
     victim: PlayerState
     attacker: PlayerState | None  # from the Kill; None without one
     # the Kill's weapon template; None when unknown: no Kill,
@@ -66,20 +57,22 @@ class Down(TicketEvent):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Death(TicketEvent):
+class Death:
     """A soldier gone for good, the game's `PlayerDeath`.
 
     Gave up, bled out, finished off, killed outright, or left the server
     while up or down.
     """
 
+    frame: int  # when the status change was seen; its ticket may come later
+    time: float  # seconds since the first message of the demo, staging included
     victim: PlayerState  # a leaver as of the frame before leaving
     downer: PlayerState | None  # attacker of the soldier's Down, if known
     disconnected: bool  # left the server; up then leave has no Down before it
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Bleed(TicketEvent):
+class Bleed:
     """Drift on top of an explained ticket change while the team bleeds.
 
     Bleed takes tickets without a message, so it folds into the team's next
@@ -89,14 +82,26 @@ class Bleed(TicketEvent):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Unexplained(TicketEvent):
-    """A change no cause was matched to.
+class Unexplained:
+    """No cause was matched to the change.
 
     Its delta also holds any bleed since the team's previous Tickets message,
     because the discrete amount is not written.
     """
 
     candidates: tuple[PlayerState, ...] = ()  # players one of whom it may be
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Entry:
+    """One ticket change and what caused it."""
+
+    frame: int  # index of the frame holding the Tickets message
+    time: float  # seconds since the first message of the demo, staging included
+    team: int  # team whose tickets changed: 1 = opfor, 2 = blufor (see ServerDetails)
+    delta: int  # signed change, negative for a loss
+    remaining: int  # the team's tickets after the change, clamped at 0
+    cause: Down | Death | Bleed | Unexplained
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -107,15 +112,7 @@ class Uncharged:
     that time are left out. Not an entry: it changed no ticket count.
     """
 
-    kind: type[Down | Death]
-    frame: int  # when the status change was seen
-    time: float  # seconds since the first message of the demo, staging included
-    victim: PlayerState  # a leaver as of the frame before leaving
-    attacker: PlayerState | None  # Down: from the Kill; None without one
-    weapon: str | None  # Down: as on `Down`
-    revivable: bool  # Down: False when killed outright
-    downer: PlayerState | None  # Death: attacker of the soldier's Down, if known
-    disconnected: bool  # Death: left the server
+    loss: Down | Death
     candidate: bool  # offered with others to an `Unexplained`, maybe its ticket
 
 
@@ -126,7 +123,7 @@ class Ledger:
     Facts only: summing and attributing the entries is up to the caller.
     """
 
-    entries: tuple[TicketEvent, ...]  # in ticket position order: frame, message
+    entries: tuple[Entry, ...]  # in ticket position order: frame, message
     uncharged: tuple[Uncharged, ...]  # losses no ticket charged, oldest first
 
 
@@ -141,43 +138,27 @@ def ledger(demo: str | Path | Iterable[Message]) -> Ledger:
 
 @dataclass(slots=True, kw_only=True, eq=False)
 class _Pending:
-    """A soldier loss no ticket has charged yet.
+    """A soldier loss waiting for its ticket.
 
-    One per ticket: an outright death is a pending `Down` and a
-    pending `Death`. Mutable while it waits, because the `Kill` naming the
-    attacker can come after the status change.
+    One per ticket: an outright death is a pending `Down` and a pending
+    `Death`. Mutable only for `shared`, set when the loss is offered with
+    others to fewer tickets.
     """
 
-    kind: type[Down | Death]
-    frame: int  # when the status change was seen
-    time: float
-    victim: PlayerState
-    attacker: PlayerState | None = None  # Down: from the Kill
-    weapon: str | None = None  # Down: from the Kill
+    loss: Down | Death
     killed: bool = False  # Down: a Kill named this victim, so its ticket follows it
-    revivable: bool = True  # Down: False when outright
-    down: _Pending | None = None  # Death: the soldier's Down, for the downer
-    disconnected: bool = False  # Death: left the server
     shared: bool = False  # offered with others to fewer tickets: never paired alone
 
     @property
-    def nick(self) -> str:
-        return self.victim.nick
+    def victim(self) -> PlayerState:
+        return self.loss.victim
 
-    def published(self) -> Uncharged:
-        """The loss as the ledger reports it once no ticket can charge it."""
-        return Uncharged(
-            kind=self.kind,
-            frame=self.frame,
-            time=self.time,
-            victim=self.victim,
-            attacker=self.attacker,
-            weapon=self.weapon,
-            revivable=self.revivable,
-            downer=self.down.attacker if self.down else None,
-            disconnected=self.disconnected,
-            candidate=self.shared,
-        )
+    @property
+    def nick(self) -> str:
+        return self.loss.victim.nick
+
+
+type _Cause = Down | Death | Bleed | Unexplained
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -195,24 +176,34 @@ class _TicketChange:
     def delta(self) -> int:
         return self.after - self.before
 
+    def entry(self, delta: int, remaining: int, cause: _Cause) -> Entry:
+        """An entry of this change, which may hold part of its delta."""
+        return Entry(
+            frame=self.frame,
+            time=self.time,
+            team=self.team,
+            delta=delta,
+            remaining=remaining,
+            cause=cause,
+        )
+
 
 class _TicketTracer:
     """Walks a round once and traces each ticket back to what cost it.
 
     Per frame: read the messages, compare every player's status with the
-    previous frame, attach each `Kill` to its victim's pending Down, charge the
-    frame's tickets, and drop losses that waited too long. A ticket is
-    final at the end of its frame, so entries come out in ticket position
-    order. One use: `trace()` consumes the messages.
+    previous frame, charge the frame's tickets, and drop losses that waited
+    too long. A ticket is final at the end of its frame, so entries come out
+    in ticket position order. One use: `trace()` consumes the messages.
     """
 
     def __init__(self, messages: Iterable[Message]) -> None:
         self._state = GameState(messages)
         self._remaining: dict[int, int] = {}  # team -> tickets, clamped at 0
         self._last: dict[str, PlayerState] = {}  # nick -> state a frame ago
-        self._downs: dict[str, _Pending] = {}  # nick -> Down of the soldier now down
+        self._downs: dict[str, Down] = {}  # nick -> Down of the soldier now down
         self._pending: list[_Pending] = []  # oldest first
-        self._entries: list[TicketEvent] = []
+        self._entries: list[Entry] = []
         self._expired: list[_Pending] = []  # losses no ticket charged
         # Frame of the first Tickets at 0 or below: the round is ending, and
         # the game takes no ticket after it (docs/tickets.md, Round end)
@@ -229,29 +220,35 @@ class _TicketTracer:
                 raise ValueError(msg)
         for messages in chain([setup], steps):
             tickets, kills = self._read(messages)
-            self._record_losses()
-            self._attach(kills)
+            self._record_losses(kills)
             self._charge(tickets)
             self._expire()
         self._expired.extend(self._pending)  # no ticket comes after the last frame
         return Ledger(
             entries=tuple(self._entries),
             uncharged=tuple(
-                u.published() for u in self._expired if not self._maybe_free(u)
+                Uncharged(loss=p.loss, candidate=p.shared)
+                for p in self._expired
+                if not self._maybe_free(p)
             ),
         )
 
     def _read(
         self, messages: tuple[Message, ...]
-    ) -> tuple[list[_TicketChange], list[Kill]]:
-        """The frame's tickets in message order, and its Kills."""
+    ) -> tuple[list[_TicketChange], dict[str, Kill]]:
+        """The frame's tickets in message order, and its Kills by victim nick.
+
+        Pairing by message order is decided here, while the order is at hand.
+        """
         tickets: list[_TicketChange] = []
-        kills: list[Kill] = []
+        kills: dict[str, Kill] = {}
         previous: Message | None = None
         for message in messages:
             match message:
-                case Kill():
-                    kills.append(message)
+                case Kill(victim=slot):
+                    victim = self._state.player(slot)
+                    if victim is not None:
+                        kills.setdefault(victim.nick, message)
                 case Tickets(team=team, tickets=count):
                     after = max(count, 0)
                     if count <= 0 and self._ending is None:
@@ -283,7 +280,7 @@ class _TicketTracer:
             return None
         return victim.nick
 
-    def _record_losses(self) -> None:
+    def _record_losses(self, kills: dict[str, Kill]) -> None:
         """Queue the losses from status changes since the previous frame.
 
         A remembered nick no longer connected has left. A player who joined
@@ -291,75 +288,62 @@ class _TicketTracer:
         """
         now = {p.nick: p.state for p in self._state.players}
         for nick, before in self._last.items():
-            self._pending.extend(self._losses(before, now.get(nick)))
+            after = now.get(nick)
+            self._pending.extend(self._losses(before, after, kills.get(nick)))
         self._last = now
 
-    def _losses(self, before: PlayerState, after: PlayerState | None) -> list[_Pending]:
-        """The pending losses a status change makes, one per ticket."""
-        frame, time = self._state.frame, self._state.time
+    def _losses(
+        self, before: PlayerState, after: PlayerState | None, kill: Kill | None
+    ) -> list[_Pending]:
+        """The pending losses a status change makes, one per ticket.
+
+        A soldier's Kill is in the frame of their drop (docs/internals/facts.md),
+        so `kill` is the frame's Kill of this victim, if any.
+        """
         nick = before.nick
         now = Status.DISCONNECTED if after is None else after.status
         match before.status, now, after:
             case ((Status.UP | Status.DOWN), Status.DISCONNECTED, _):
                 # The victim as of the frame before: leaving clears the squad
-                down = self._downs.pop(nick, None)
-                return [
-                    _Pending(
-                        kind=Death,
-                        frame=frame,
-                        time=time,
-                        victim=before,
-                        down=down,
-                        disconnected=True,
-                    )
-                ]
+                return [self._death(before, disconnected=True)]
             case Status.UP, Status.DOWN, PlayerState():
-                self._downs[nick] = _Pending(
-                    kind=Down, frame=frame, time=time, victim=after
-                )
-                return [self._downs[nick]]
+                self._downs[nick] = self._down(after, kill, revivable=True)
+                return [_Pending(loss=self._downs[nick], killed=kill is not None)]
             case Status.UP, Status.DEAD, PlayerState():
-                down = _Pending(
-                    kind=Down, frame=frame, time=time, victim=after, revivable=False
-                )
-                return [
-                    down,
-                    _Pending(
-                        kind=Death, frame=frame, time=time, victim=after, down=down
-                    ),
-                ]
+                self._downs[nick] = self._down(after, kill, revivable=False)
+                down = _Pending(loss=self._downs[nick], killed=kill is not None)
+                return [down, self._death(after, disconnected=False)]
             case Status.DOWN, Status.DEAD, PlayerState():
-                down = self._downs.pop(nick, None)
-                return [
-                    _Pending(
-                        kind=Death, frame=frame, time=time, victim=after, down=down
-                    )
-                ]
+                return [self._death(after, disconnected=False)]
             case _:
                 if now is not Status.DOWN:  # up again, dead, or gone
                     self._downs.pop(nick, None)
                 return []
 
-    def _attach(self, kills: list[Kill]) -> None:
-        """Give each Kill's attacker and weapon to its victim's waiting Down."""
-        for kill in kills:
-            victim = self._state.player(kill.victim)
-            if victim is None:
-                continue
-            down = next(
-                (
-                    c
-                    for c in self._pending
-                    if c.kind is Down and c.nick == victim.nick and not c.killed
-                ),
-                None,
+    def _down(self, victim: PlayerState, kill: Kill | None, *, revivable: bool) -> Down:
+        attacker = self._state.player(kill.attacker) if kill else None
+        weapon = kill.weapon if kill and kill.weapon != UNKNOWN_WEAPON else None
+        return Down(
+            frame=self._state.frame,
+            time=self._state.time,
+            victim=victim,
+            attacker=attacker.state if attacker else None,
+            weapon=weapon,
+            revivable=revivable,
+        )
+
+    def _death(self, victim: PlayerState, *, disconnected: bool) -> _Pending:
+        """A pending Death, naming the attacker of the soldier's Down."""
+        down = self._downs.pop(victim.nick, None)
+        return _Pending(
+            loss=Death(
+                frame=self._state.frame,
+                time=self._state.time,
+                victim=victim,
+                downer=down.attacker if down else None,
+                disconnected=disconnected,
             )
-            if down is None:
-                continue  # a Kill that costs nothing, or its loss expired
-            attacker = self._state.player(kill.attacker)
-            down.attacker = attacker.state if attacker else None
-            down.weapon = None if kill.weapon == UNKNOWN_WEAPON else kill.weapon
-            down.killed = True
+        )
 
     def _charge(self, tickets: list[_TicketChange]) -> None:
         """Charge the frame's tickets to pending losses and emit entries.
@@ -387,18 +371,10 @@ class _TicketTracer:
             self._pair_lone(lone, team, charged, candidates)
         for i, t in enumerate(tickets):
             if i in charged:
-                self._emit_charged(t, charged[i])
+                self._emit_charged(t, charged[i].loss)
             else:
-                self._entries.append(
-                    Unexplained(
-                        frame=t.frame,
-                        time=t.time,
-                        team=t.team,
-                        delta=t.delta,
-                        remaining=t.after,
-                        candidates=candidates.get(i, ()),
-                    )
-                )
+                cause = Unexplained(candidates=candidates.get(i, ()))
+                self._entries.append(t.entry(t.delta, t.after, cause))
 
     def _pair_lone(
         self,
@@ -412,21 +388,17 @@ class _TicketTracer:
         Only one to one, where every -1 is interchangeable. A Down named by a
         Kill waits for the ticket after its Kill, so it is no candidate.
         """
-        waiting = [
-            c
-            for c in self._pending
-            if c.victim.team == team and not (c.kind is Down and c.killed)
-        ]
+        waiting = [p for p in self._pending if p.victim.team == team and not p.killed]
         if not lone or not waiting:
             return
-        if len(lone) == len(waiting) and not any(c.shared for c in waiting):
-            for i, u in zip(lone, waiting, strict=True):
-                charged[i] = u
-                self._pending.remove(u)
+        if len(lone) == len(waiting) and not any(p.shared for p in waiting):
+            for i, p in zip(lone, waiting, strict=True):
+                charged[i] = p
+                self._pending.remove(p)
             return
-        players = _distinct(c.victim for c in waiting)
-        for u in waiting:
-            u.shared = True
+        players = _distinct(p.victim for p in waiting)
+        for p in waiting:
+            p.shared = True
         for i in lone:
             candidates[i] = players
 
@@ -435,15 +407,11 @@ class _TicketTracer:
         if t.killed is None:
             return None
         return next(
-            (
-                c
-                for c in self._pending
-                if c.kind is Down and c.killed and c.nick == t.killed
-            ),
+            (p for p in self._pending if p.killed and p.nick == t.killed),
             None,
         )
 
-    def _emit_charged(self, t: _TicketChange, u: _Pending) -> None:
+    def _emit_charged(self, t: _TicketChange, loss: Down | Death) -> None:
         """The loss's entry, after any drift folded into the same message.
 
         A soldier costs 1, or what the team had left. Drift is `Unexplained`:
@@ -452,56 +420,23 @@ class _TicketTracer:
         cost = max(-1, -t.before)
         drift = t.delta - cost
         if drift:
-            self._entries.append(
-                Unexplained(
-                    frame=t.frame,
-                    time=t.time,
-                    team=t.team,
-                    delta=drift,
-                    remaining=t.before + drift,
-                )
-            )
-        if u.kind is Down:
-            self._entries.append(
-                Down(
-                    frame=t.frame,
-                    time=t.time,
-                    team=t.team,
-                    delta=cost,
-                    remaining=t.after,
-                    victim=u.victim,
-                    attacker=u.attacker,
-                    weapon=u.weapon,
-                    revivable=u.revivable,
-                )
-            )
-        else:
-            self._entries.append(
-                Death(
-                    frame=t.frame,
-                    time=t.time,
-                    team=t.team,
-                    delta=cost,
-                    remaining=t.after,
-                    victim=u.victim,
-                    downer=u.down.attacker if u.down else None,
-                    disconnected=u.disconnected,
-                )
-            )
+            self._entries.append(t.entry(drift, t.before + drift, Unexplained()))
+        self._entries.append(t.entry(cost, t.after, loss))
 
-    def _maybe_free(self, u: _Pending) -> bool:
+    def _maybe_free(self, p: _Pending) -> bool:
         """Whether a loss's ticket could have fallen after the round began ending.
 
         Tickets later in the ending frame are still taken, so a loss whose
         whole wait lies within it or before it was owed a ticket.
         """
-        return self._ending is not None and u.frame + TICKET_WAIT_FRAMES > self._ending
+        frame = p.loss.frame
+        return self._ending is not None and frame + TICKET_WAIT_FRAMES > self._ending
 
     def _expire(self) -> None:
         """Drop losses whose last frame to be charged in has passed."""
         last = self._state.frame - TICKET_WAIT_FRAMES
-        self._expired.extend(c for c in self._pending if c.frame <= last)
-        self._pending = [c for c in self._pending if c.frame > last]
+        self._expired.extend(p for p in self._pending if p.loss.frame <= last)
+        self._pending = [p for p in self._pending if p.loss.frame > last]
 
 
 def _distinct(players: Iterable[PlayerState]) -> tuple[PlayerState, ...]:

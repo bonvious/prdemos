@@ -17,7 +17,7 @@ from prdemos._messages import (
     TicketsTeam2,
     Ticks,
 )
-from prdemos.tickets import Death, Down, Ledger, TicketEvent, Unexplained, ledger
+from prdemos.tickets import Death, Down, Entry, Ledger, Unexplained, ledger
 
 
 def server_details(tickets1: int = 300, tickets2: int = 200) -> ServerDetails:
@@ -168,7 +168,7 @@ class TestLedger:
                 TicketsTeam2(tickets=191),
             ]
         ).entries
-        assert all(type(e) is Unexplained for e in entries)
+        assert all(type(e.cause) is Unexplained for e in entries)
         assert [(e.frame, e.team, e.delta, e.remaining) for e in entries] == [
             (1, 1, -1, 299),
             (2, 2, -10, 190),
@@ -227,12 +227,12 @@ def kill(victim: int, weapon: str = "rifle") -> Kill:
     return Kill(attacker=B, victim=victim, weapon=weapon)
 
 
-def rows(entries: tuple[TicketEvent, ...]) -> list[tuple]:
-    """Entries as plain tuples: kind, frame, delta, remaining, then its own fields."""
+def rows(entries: tuple[Entry, ...]) -> list[tuple]:
+    """Entries as plain tuples: cause, frame, delta, remaining, then cause fields."""
     out: list[tuple] = []
     for e in entries:
-        head = (type(e).__name__, e.frame, e.delta, e.remaining)
-        match e:
+        head = (type(e.cause).__name__, e.frame, e.delta, e.remaining)
+        match e.cause:
             case Down(victim=v, attacker=a, weapon=w, revivable=r):
                 out.append((*head, v.nick, a.nick if a else None, w, r))
             case Death(victim=v, downer=d, disconnected=x):
@@ -304,15 +304,16 @@ class TestSoldierTickets:
         )
         assert rows(result.entries)[-1] == ("Unexplained", 5, -1, 298, ())
         (u,) = result.uncharged
-        assert (u.kind, u.frame, u.victim.nick) == (Death, 2, "a")
-        assert u.downer is not None
-        assert u.downer.nick == "b"
+        assert isinstance(u.loss, Death)
+        assert (u.loss.frame, u.loss.victim.nick) == (2, "a")
+        assert u.loss.downer is not None
+        assert u.loss.downer.nick == "b"
 
     def test_leaving_while_up_is_a_death(self):
         result = play([PlayerRemove(id=A), TicketsTeam1(tickets=299)])
         assert rows(result.entries) == [("Death", 1, -1, 299, "a", None, True)]
         # The victim as of the frame before: still up, on its team
-        (death,) = result.entries
+        death = result.entries[0].cause
         assert isinstance(death, Death)
         assert (death.victim.status, death.victim.team) == (Status.UP, 1)
 
@@ -344,7 +345,7 @@ class TestSoldierTickets:
             ("Unexplained", 1, -1, 299, ("a", "c")),
             ("Unexplained", 2, -1, 298, ("a", "c")),
         ]
-        assert [(u.victim.nick, u.candidate) for u in result.uncharged] == [
+        assert [(u.loss.victim.nick, u.candidate) for u in result.uncharged] == [
             ("a", True),
             ("c", True),
         ]
@@ -380,7 +381,8 @@ class TestSoldierTickets:
         result = play([downed(A)], *[[]] * frames_after)
         assert result.entries == ()
         (u,) = result.uncharged
-        assert (u.kind, u.frame, u.victim.nick, u.revivable) == (Down, 1, "a", True)
+        assert isinstance(u.loss, Down)
+        assert (u.loss.frame, u.loss.victim.nick, u.loss.revivable) == (1, "a", True)
 
     @pytest.mark.parametrize(("down_frame", "listed"), [(2, True), (3, False)])
     def test_losses_that_may_fall_after_a_team_hits_zero_are_left_out(
@@ -392,4 +394,6 @@ class TestSoldierTickets:
         frames[3] += [kill(A), TicketsTeam1(tickets=0), downed(A)]
         result = play(*frames, tickets1=1)
         assert rows(result.entries) == [("Down", 4, -1, 0, "a", "b", "rifle", True)]
-        assert [u.victim.nick for u in result.uncharged] == (["c"] if listed else [])
+        assert [u.loss.victim.nick for u in result.uncharged] == (
+            ["c"] if listed else []
+        )

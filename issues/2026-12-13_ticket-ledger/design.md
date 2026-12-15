@@ -47,16 +47,17 @@ Decided 2026-12-15 in `issues/2026-12-14_grill_ledger-mechanism.md`, with the al
 
 ## Entries
 
-One base class plus one class per cause, all `@dataclass(frozen=True, slots=True, kw_only=True)`, matched with `case` like protocol messages.
+An `Entry` holds the ticket change and its `cause`; one class per cause. All `@dataclass(frozen=True, slots=True, kw_only=True)`, matched with `case` like protocol messages. Composition, not inheritance (decided 2026-12-15): an entry has a cause rather than being one, a loss no ticket charged is the bare cause in `Ledger.uncharged`, and a soldier loss keeps its own frame, which can be up to 2 frames before its ticket's.
 
 ```python
-class TicketEvent:      frame, time, team, delta, remaining
-class Down:             victim, attacker, weapon, revivable
-class Death:            victim, downer, disconnected
+class Entry:            frame, time, team, delta, remaining, cause
+class Down:             frame, time, victim, attacker, weapon, revivable
+class Death:            frame, time, victim, downer, disconnected
 class VehicleLoss:      vehicle, attacker, casualties, last_driver
 class FlagLoss:         flag, capturing_team
 class Bleed:            -
 class Unexplained:      candidates
+class Uncharged:        loss, candidate
 ```
 
 - `frame` is the number of `Ticks` messages seen; `time` is seconds since round start. The word "tick" is avoided because prdemos uses it for both the 0.04 s unit and the snapshot.

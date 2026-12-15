@@ -6,13 +6,13 @@
 from prdemos import tickets
 
 for entry in tickets.ledger("tracker.PRdemo").entries:
-    match entry:
+    match entry.cause:
         case tickets.Down(victim=v, attacker=a, weapon=w):
             print(entry.time, v.nick, "down by", a.nick if a else "?", w)
         case tickets.Death(victim=v, disconnected=True):
             print(entry.time, v.nick, "left")
-        case tickets.Unexplained(delta=d, candidates=c):
-            print(entry.time, "team", entry.team, d, [p.nick for p in c])
+        case tickets.Unexplained(candidates=c):
+            print(entry.time, "team", entry.team, entry.delta, [p.nick for p in c])
 ```
 
 `tickets.ledger(demo)` reads a whole round and returns a frozen `Ledger`: `entries`, the ticket changes and their causes, and `uncharged`, the soldier losses no ticket charged. `demo` is a path to a `.PRdemo` file or a stream of messages. It is eager: one pass over the round, nothing streamed. Game rules behind it: `docs/tickets.md`.
@@ -21,9 +21,11 @@ The ledger holds facts only. Summing by team, squad or player, and choosing who 
 
 ## Entries
 
-Every entry has `frame`, `time` (seconds since the first message, staging included), `team` (1 or 2), `delta` (signed, negative for a loss) and `remaining` (the team's tickets after it, clamped at 0). Players in entries are `PlayerState`s as of the event, so team and squad are those at that moment.
+An `Entry` is one ticket change: `frame` and `time` of the `Tickets` message (seconds since the first message, staging included), `team` (1 or 2), `delta` (signed, negative for a loss), `remaining` (the team's tickets after it, clamped at 0) and `cause`, what it was charged to. Match on `entry.cause`, or on `Entry(cause=Down(...))` to bind ticket and cause fields at once.
 
-| Entry | Fields | Meaning |
+A soldier loss (`Down`, `Death`) has its own `frame` and `time`: when its status change was seen, which can be up to 2 frames before its ticket. Players in causes are `PlayerState`s as of the event, so team and squad are those at that moment.
+
+| Cause | Fields | Meaning |
 | --- | --- | --- |
 | `Down` | `victim`, `attacker`, `weapon`, `revivable` | a soldier going down. `attacker` and `weapon` come from the `Kill`, `None` without one. `weapon` is also `None` when the tracker wrote `'?'` (the game gave no weapon). `revivable` is False when killed outright |
 | `Death` | `victim`, `downer`, `disconnected` | a soldier gone for good. `downer` is the attacker of their `Down`, if known. A leaver has `disconnected=True` and the victim as of the frame before leaving |
@@ -43,9 +45,9 @@ An outright death gives a `Down(revivable=False)` and a `Death` in the same fram
 
 ## Uncharged losses
 
-`Ledger.uncharged` lists the soldier losses no ticket charged, oldest first, as `Uncharged`. They are a sign something went off: the game takes no ticket only once the round is ending, and losses from that time are left out. The cut starts at the first `Tickets` at 0 or below; a round that ends by bleed writes no such message, so its last seconds are not cut. They are not entries, because they changed no ticket count.
+`Ledger.uncharged` lists the soldier losses no ticket charged, oldest first, as `Uncharged`. A loss is the same `Down` or `Death` that would be an entry's cause, so one `match` handles both. They are a sign something went off: the game takes no ticket only once the round is ending, and losses from that time are left out. The cut starts at the first `Tickets` at 0 or below; a round that ends by bleed writes no such message, so its last seconds are not cut. They are not entries, because they changed no ticket count.
 
-`Uncharged` has `kind` (`Down` or `Death`), `frame` and `time` of the status change, `victim`, the `Down` fields `attacker`, `weapon` and `revivable`, the `Death` fields `downer` and `disconnected`, and `candidate`: True when the loss was offered with others to an `Unexplained` ticket, which may have been its own.
+`Uncharged` has `loss`, the `Down` or `Death`, and `candidate`: True when the loss was offered with others to an `Unexplained` ticket, which may have been its own.
 
 ## Not traced yet
 

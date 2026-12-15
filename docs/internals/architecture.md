@@ -62,7 +62,7 @@ File layer.
 - `GameState(messages)`: re-exported as `prd.GameState`. `advance()` yields each frame's messages (those between two `Ticks`) as a tuple, after updating `frame` and `time`. Forward only, no seeking. It will hold live player, vehicle and flag objects updated in place as consumers need them.
 
 ### tickets.py
-Public submodule, reached as `prdemos.tickets`, because the ledger has its own family of entry types. `ledger(demo)` returns a `Ledger` of frozen `TicketEvent` entries, one per `Tickets` message. Built in two steps: `_capture` walks `GameState` once and records `_TicketsReading`s, `_match` turns them into entries as a pure function. `_check_sums` asserts each team's entries add up to its start-to-end change.
+Public submodule, reached as `prdemos.tickets`, because the ledger has its own family of types. `ledger(demo)` returns a `Ledger`: frozen `Entry`s, each a ticket change with its `cause` (`Down`, `Death`, `Bleed`, `Unexplained`), and `uncharged`, losses no ticket charged. Composition, not inheritance: an entry has a cause, and the same cause object is what `uncharged` lists, with its own frame. `_TicketTracer` walks `GameState` once, frame by frame: `_read` decides everything that pairs by message order (a ticket right after a `Kill`), status changes queue `_Pending` losses, and `_charge` pairs the frame's tickets with them.
 
 ## Data Flow
 
