@@ -88,3 +88,4 @@ The parser keeps no state between messages. State lives above it in `GameState`,
 2. **Modules are internal**: only the `prdemos` namespace is public, so modules can be split, renamed or refactored freely
 3. **Types are stable API**: message field names and types are the contract
 4. **Minimal dependencies**: standard library only (struct, zlib, dataclasses)
+5. **The tracker's code is the spec**: in practice `realitytracker.py` is the only demo writer, and the published protocol spec is incomplete and vague, so the library relies on that code's implementation details: what it writes, when, and in which order.
