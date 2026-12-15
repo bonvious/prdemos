@@ -27,6 +27,15 @@ ignore = [
     "INP001",  # standalone scripts, not a package
     "T201",    # scripts report by printing
 ]
+"scripts/spikes/*.py" = [
+    "INP001",  # standalone scripts, not a package
+    "T201",    # spikes report by printing
+    "C901", "PLR0912", "PLR0915",  # throwaway investigations, one long main reads top to bottom
+    "D103",    # the module docstring describes the spike
+    "E501",    # long report lines
+    "SLF001",  # spikes read the matcher's private facts on purpose
+    "PLR2004", # argv lengths and frame spans inline
+]
 "tests/**/*.py" = [
     "S101",    # assert
     "D",       # docstrings in tests

@@ -1,5 +1,7 @@
 # Area attacks
 
+Retired (2026-12-15): an area attack is a weapon like any other, so its `Kill` makes a normal `Down`; crediting it is an analysis rule. User stories 21-23 are superseded.
+
 ## Parent spec
 
 `spec.md` in this folder. Design: `design.md` in this folder. Game rules: `docs/tickets.md`.

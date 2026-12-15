@@ -29,3 +29,29 @@ The "wounded -> 0 at +0" counts above came from a spike that did not filter by t
 - Left after that: 15, 10 and 18 lone -1s with nothing near within one frame.
 
 Proposed fix: a lone -1 is either a true death (wounded -> 0 of a downed player) or a down with no `Kill` (alive -> wounded or 0 of a team player not claimed by a `Down`), matched by health within one frame. The second becomes a `Down` with `attacker=None`, and the player joins the downed set so their true death matches later.
+
+## After the fix (2026-12-14)
+
+Downs without a `Kill` matched as `Down(attacker=None)` (slice `2b-downs-without-kill.md`). `scripts/spikes/same_frame_deaths.py` on the same three demos, sum check passing on all: **[tested]**
+
+| Demo | Down | Death | Unexplained | Bleed | Unexplained -1 |
+|---|---|---|---|---|---|
+| PRTA Falcon 2020 | 412 | 305 | 57 | 43 | 26 |
+| Alliance Yamalia 2026 | 985 | 631 | 43 | 2 | 14 |
+| U777 Burning Sands 2024 | 506 | 357 | 88 | 9 | 30 |
+
+- "A down with no Kill message" is gone on all three.
+- "Unexplained skip" left: 2 on PRTA, to look at.
+- "No wounded -> 0, no down with no Kill" (nothing near) is 20, 10 and 26, up from 15, 10 and 18. Likely a spike label shift: when two lone -1s within a frame compete for one down, the loser falls into this row. Not a matcher concern: lone -1s of a team within a frame are interchangeable, an entry only takes its message's frame and `remaining`. Total unexplained -1s fell.
+
+## Kill victims without a drop (2026-12-14)
+
+`scripts/spikes/kill_without_drop.py`: of 1870 ticketed kills on the three demos, 4 have no victim drop within one frame. Two (U777) have the drop two frames before the ticket, so the ±1 window misses real n-2 offsets. Two (PRTA 3:34:28, U777 3:33:21 game clock) have the victim at health 0 with no drop within 10 frames: killed while already showing no soldier, cause unknown. Without a drop the matcher makes a revivable `Down`, which may be wrong for these. Worth watching in the demo before widening the window.
+
+Update: all four are the same kind. The victim went from alive straight to 0 (no wound) 2, 2, 11 and 16 frames before the `Kill`, the drop was paid by no other ticket, and the `Kill` and its ticket came late. So the -2 drops are the same death as their `Kill`, and the lead has no fixed limit: 16 frames is the largest seen. The ledger makes these revivable `Down`s, which is wrong: they died outright. Matching a `Kill` to the victim's last unclaimed alive-to-0 drop, however far back, would fix it.
+
+## Leavers (2026-12-14)
+
+Alive leavers cost a ticket the ledger leaves `Unexplained`: 15, 11, 15 of the unexplained -1s sit next to one. Split off as `2026-12-13_ticket-ledger/2d-leavers.md`.
+
+Update 2 (correction): the `Kill` is not late, the drop is not real. Health is written truncated to an integer (`realitytracker.py:486`), so a soldier left below 1 HP shows as 0 while alive. In all four cases the 0 is rewritten every 3-4 frames (the hidden value keeps falling) and the vehicle exit comes at the `Kill` frame. The death happens at the `Kill`, and the n-2/n-11/n-16 offsets are bleed time, not latency. Fix direction: a 0 is not a death on its own; the `Kill` is the down, and an alive-to-0 drop is a death only when no later 0 rewrite shows the soldier still alive.

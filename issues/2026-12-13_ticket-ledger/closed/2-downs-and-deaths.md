@@ -1,5 +1,7 @@
 # Downs and deaths
 
+Retired (2026-12-15): replaced by `7-soldier-tickets.md`. Its health-based matching (±1 frame, health -2 to 0) gave way to status changes paired per soldier life.
+
 ## Parent spec
 
 `spec.md` in this folder. Design: `design.md` in this folder. Game rules: `docs/tickets.md`.
@@ -12,7 +14,7 @@ Player tracking in `GameState` (team, squad, health, seat) and matching of infan
 
 - [ ] `GameState` holds live `Player` objects (name, hash, team, squad, health, vehicle and seat) created on `PlayerAdd` and unlinked on `PlayerRemove`; a reused slot gets a fresh object (design: GameState objects)
 - [ ] `state.player(id)` resolves a slot id in the current frame's messages to its `Player`
-- [ ] Entries hold `PlayerSnapshot`s (frozen, separate from the live `Player`, vehicle as id until slice 4) of the involved players taken at capture, with team and squad as of the event
+- [ ] Entries hold `PlayerState`s (the frozen value the live `Player` holds, vehicle as id until slice 4) of the involved players taken at capture, with team and squad as of the event
 - [ ] A `Kill` with -1 becomes `Down`; `revivable` is False when health went straight to 0
 - [ ] Health -2 to 0 within one frame of an unmatched -1 becomes `Death`, recording the downer
 - [ ] An outright kill yields `Down(revivable=False)` and `Death` in the same frame

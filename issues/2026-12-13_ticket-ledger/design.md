@@ -10,44 +10,40 @@ Lossy demos are a given. Whatever can't be attributed is kept as an explicit `Un
 
 ## Anchoring
 
-One `Tickets` message is one ticket event. The ledger anchors on these messages instead of reconstructing ticket counts from events.
+One `Tickets` message is one ticket event. The ledger anchors on these messages instead of reconstructing ticket counts from events. The tracker writes one message per `addTickets` call, with the team's remaining count only: the discrete amount is not written, so bleed folding into a message cannot be split off from a message with no evidence.
 
-## Timing in matching
+## Mechanism
 
-The matcher pairs events with events exactly, and events with state within ±1 frame.
+Decided 2026-12-15 in `issues/2026-12-14_grill_ledger-mechanism.md`, with the alternatives considered.
 
-## Spike: one 64-player AAS demo
-
-Observed in one 64-player AAS demo (558 kills):
-
-| Count | Sequence |
-| --- | --- |
-| 338 | `Kill`, hp -2, hp 0, respawn |
-| 129 | `Kill`, hp -2, `Revive` |
-| 89 | `Kill`, hp 0 directly (killed outright, mostly inside vehicles) |
-
-Of the hp -2 to 0 transitions, 320 have their -1 ticket in the same frame and 25 one frame later. About 13 hp drops from healthy to 0 have no ticket at all (likely kit swaps, team changes, round end) and must not be read as deaths.
+- Per soldier life, not per ticket search. Each costly status change is an item: down (up to down), outright death (up to dead, two tickets), down to dead, leaving up, leaving down. Statuses come from `PlayerState.status`.
+- One pass over `GameState.advance()`. Per frame: read the `Kill`, `VehicleDestroyed`, `FlagUpdate` and `Tickets` messages, compare each player's status with the previous frame (a remembered nick no longer in `players` has left), pair, emit. Carried forward: last frame's statuses, changes waiting up to 2 frames, who downed whom, flag owners. Streaming is not a goal; the result is the whole demo.
+- Soldiers: a `Kill` finds its change by victim in the same frame and adds attacker and weapon to it. A status change waits up to 2 frames for its ticket; a ticket never comes before its change (measured on 54 demos, `docs/internals/facts.md`). A ticket right after a `Kill` goes to that victim.
+- When tickets and candidates do not match one to one, nothing is guessed: if every candidate is the same kind, the entry is that kind with the victim `None` and the candidates attached; if the kind is unknown, it is `Unexplained` with its team and candidates. When counts match, every -1 is interchangeable, so which message goes to whom does not matter.
+- Vehicles and flags: a ticket pairs with its evidence in the same frame, `VehicleDestroyed` (written before the ticket) or `FlagUpdate` (after it). The cost is checked against the config table, never used to pair.
+- Area attacks are a weapon like any other: the `Kill` names the commander as attacker, as the tracker writes it. The game does not count these as the commander's kills; crediting them is an analysis rule.
+- Round end: once a team hits 0 tickets or the clock reaches the round length, the game plays on for 5 s without taking tickets, then the tracker writes `RoundEnd`. Changes in that time are ignored: no ticket can move.
+- A ticket is final at the end of its frame, paired or `Unexplained`; no entry is ever revised. Entries carry their ticket's frame, and the ledger is in ticket position order (frame, then message index), which is the order they come out in, so there is no sort. If a rule that needs hindsight ever earns its place, unclear tickets are held aside and placed by ticket position once clear, and the sort comes with it.
 
 ## Matching rules
 
-For each `Tickets` message, the cause is found from its frame:
-
-| Evidence | Entry |
+| Evidence in or before the ticket's frame | Entry |
 | --- | --- |
-| `Kill` of a player of that team, -1 | `Down` |
-| health -2 to 0 of a player of that team within ±1 frame, -1 | `Death`, credited to the player who downed them |
-| `Kill` straight to health 0, second -1 in the same frame | `Death` (with a `Down(revivable=False)` from the same `Kill`) |
+| up to down, -1 | `Down` |
+| up to dead, -1 and -1 | `Down(revivable=False)` and `Death` |
+| down to dead, -1, ticket in the change's frame or up to 2 frames later | `Death`, with who downed them |
+| up or down to disconnected, -1 | `Death(disconnected=True)`, with who downed them if down |
 | `VehicleDestroyed` of that team's vehicle | `VehicleLoss` |
-| flag neutralized then captured by the other team | `FlagLoss` |
-| `Kill` with an `artillery_*` weapon | `AreaAttack` (and its `Death`) |
-| drift between consecutive messages | `Bleed` |
-| nothing matches | `Unexplained`, with candidate players if any |
+| `FlagUpdate`: that team's flag taken | `FlagLoss` |
+| residual on top of an explained message while the team bleeds | `Bleed` |
+| nothing | `Unexplained`, with team and candidates |
 
-Two players reaching health 0 in the same frame with one unmatched ticket produce `Unexplained` with both as candidates.
+## Bleed
 
-Deployable mortars (`deployable_mortar_*`) are not area attacks. They are a player-operated asset and are credited to the gunner like any other weapon.
-
-Artillery kills name the commander as attacker (squad 0 with the leader flag). The requesting squad leader is not recorded and is not inferred.
+- Bleed is applied by the engine and writes no message. It folds into the next `Tickets` delta of the team (`docs/tickets.md`, Ticket bleed).
+- A residual on top of an explained message becomes a `Bleed` entry only while the team bleeds, otherwise `Unexplained`. A message with no evidence stays whole as `Unexplained`, drift included: it has a cause of its own, and its size is not in the demo.
+- A team bleeds while the enemy holds its bleed flag, it is not capping it back, and 10 minutes of the round have passed (`briefing_time` + 600 s into the demo). The bleed flag is the team's last flag, not counting main: the one flag whose `areaValue` is set for the enemy. Recapping stops the bleed with no message; the ledger sees it only at the neutralize, which is harmless since the drift is 0 meanwhile.
+- The demo cannot name the bleed flag: the tracker writes ID, owner, position and radius per flag, in hash order. Bleed flags come from a table committed to the repo, extracted once from the game install's map configs (`areaValueTeamN` in `gameplayobjects.con`), keyed by layer and matched to demo flags by position. On a layer missing from the table no team is treated as bleeding.
 
 ## Entries
 
@@ -55,22 +51,23 @@ One base class plus one class per cause, all `@dataclass(frozen=True, slots=True
 
 ```python
 class TicketEvent:      frame, time, team, delta, remaining
-class Down:             victim, attacker, revivable
-class Death:            victim, downer
+class Down:             victim, attacker, weapon, revivable
+class Death:            victim, downer, disconnected
 class VehicleLoss:      vehicle, attacker, casualties, last_driver
 class FlagLoss:         flag, capturing_team
-class AreaAttack:       victim, commander
 class Bleed:            -
 class Unexplained:      candidates
 ```
 
 - `frame` is the number of `Ticks` messages seen; `time` is seconds since round start. The word "tick" is avoided because prdemos uses it for both the 0.04 s unit and the snapshot.
-- Players in entries (`victim`, `attacker`, `downer`, `casualties`, `last_driver`, `candidates`) are `PlayerSnapshot`s taken at capture: a frozen type, separate from the live `Player`, so the type says it is the past and nothing can change it later. A deep copy of `Player` would drag in its vehicle and the other occupants and stay mutable, with team and squad as of the event, so analyses can sum by squad and tell own goals from enemy action.
-- `casualties` holds every player inside at the moment of loss as `PlayerSnapshot`s taken at capture, seat included. Everyone inside dies outright, so each has a `Down(revivable=False)` and a `Death` in the loss frame. The demo has no crew or passenger flag, and which seats count as crew is a reading (door gunners), so the ledger records seats only.
-- `Down` is the first ticket of a soldier going down, named after the event rather than the tracker's `Kill` message: an outright death also produces a `Down`, and "Kill then Death" would read as two deaths. `revivable` is False when health went straight to 0 without the wounded state (-2), so no revive was possible. It says nothing about whether a revive happened.
+- Players in entries (`victim`, `attacker`, `downer`, `casualties`, `last_driver`, `candidates`) are `PlayerState`s taken at capture: the frozen value the live `Player` holds, so the type says it is a moment and nothing can change it later. A copy of `Player` would stay mutable and, once players link to live vehicles, drag in the vehicle and the other occupants. States are with team and squad as of the event, so analyses can sum by squad and tell own goals from enemy action.
+- `casualties` holds every player inside at the moment of loss as `PlayerState`s taken at capture, seat included. Everyone inside dies outright, so each has a `Down(revivable=False)` and a `Death` in the loss frame. The demo has no crew or passenger flag, and which seats count as crew is a reading (door gunners), so the ledger records seats only.
+- `Down` is the first ticket of a soldier going down, named after the event rather than the tracker's `Kill` message: an outright death also produces a `Down`, and "Kill then Death" would read as two deaths. `revivable` is False on an up to dead change, so no revive was possible. It says nothing about whether a revive happened.
 - Own goals (teamkills, suicides, friendly vehicle kills) are not stored. An analysis derives them from the players' teams.
 - `vehicle` is a frozen copy of the `Vehicle` at the loss (id, team, type). The id is the vehicle's identity for the round: the tracker's counter is unique and never reused, and raw messages refer to it, so analyses can join on it.
 - `last_driver` is the last player in seat 0, so an empty vehicle's loss still links to whoever had it. When the driver is inside, it is the seat 0 casualty. Which squad a loss is charged to is a reading.
+- A leaver's `Death` has `disconnected=True` and the victim as of the frame before leaving, since leaving clears the squad.
+- `victim` is `None` when several candidates of one kind share the tickets; the candidates are attached (where they live is an implementation choice).
 
 ## API
 
@@ -79,23 +76,24 @@ ledger = prd.tickets.ledger(demo)
 ledger.entries
 ```
 
-- `ledger()` is eager. It walks `GameState.advance()` once, capturing the facts the matcher needs per frame (messages, health transitions, player copies, flag owners), then matches over that list in as many passes as needed. No lookahead buffer, no seeking.
-- `GameState` stays a forward-only generator of frames (001). It tracks only what the ledger needs for now: players (team, squad, health, seat), vehicles (team, type, occupants) and flags (owner, neutralize history). Feature toggles come with a second consumer.
+- `ledger()` is eager: one pass over `GameState.advance()`, as in Mechanism. No lookahead buffer, no seeking.
+- `GameState` stays a forward-only generator of frames (001). It tracks only what the ledger needs for now: players (team, squad, status, health, seat), vehicles (team, type, occupants) and flags (owner). Work stays in the `tickets` module until it is a fact of the game, means the same to every consumer and is easy to get wrong when redone; a count of consumers alone is not the test.
 - No views. Summing by team, player or squad and choosing who gets credit are analysis, so they live with each consumer (notebook, bot). Shared analysis code comes only once two consumers want the same reading.
 - No pandas; formatting for print or Discord lives outside the module.
 
 ## GameState objects
 
-- `GameState` holds live mutable `Player` and `Vehicle` objects and updates them in place each frame. No snapshots, no copies.
+- `GameState` holds live `Player` and `Vehicle` objects and updates them each frame. A `Player` is an entity holding a value: `player.state` is a frozen `PlayerState` with every field, replaced on every change, so a state taken at any moment is already a snapshot. Decided (2026-12-14) over two classes listing the fields twice, entries holding copies, and one frozen `Player` with no live object; comparison and measured cost (0.07 s a demo) in slice 2c.
+- `PlayerState.status` (`Status`: up, down, dead, disconnected) is worked out from the tracker's alive flag and health, since neither says it alone. Decided 2026-12-14 in `issues/2026-12-14_grill_ledger-mechanism.md`.
 - Objects reference each other directly: `player.vehicle` is the `Vehicle` (with `seat_number` and `seat_name` on the player), `vehicle.occupants` its `Player`s. Getting out updates both sides. `vehicle.last_driver` keeps the last player in seat 0 after they leave.
-- Player ids stay internal: they are reused slots, so they only route incoming messages to objects. A player's identity is the name (hash when present). A vehicle's identity is its id: `Vehicle.id` is public, unique within the round and never reused.
+- Player ids stay internal: they are reused slots, so they only route incoming messages to objects. A player's identity is the nick, the name without the clan prefix (decided 2026-12-14, `issues/2026-12-14_decision_player-tag.md`). A vehicle's identity is its id: `Vehicle.id` is public, unique within the round and never reused.
 - No `Frame` type. A frame, as in film, is the state at a moment: `state.frame` (number of `Ticks` seen) and `state.time`. `for messages in state.advance():` yields each step's messages as a tuple (everything between two `Ticks`), with the state already updated by them, so one loop gives events and state. The tuple is immutable, so capture keeps `(state.frame, state.time, messages)`. No `state.messages` attribute: it would read as all messages so far. Messages refer to players by slot id, so `state.player(id)` resolves a slot to whoever holds it now: the one public use of player ids, valid only for the current frame's messages. State is applied per frame, so a slot changing hands within one frame resolves to the new holder (the same one-frame limit as matching).
-- `Player.id` is the current slot: current state, unlinked on remove. `PlayerSnapshot.id` is the slot at capture, for joining an entry with that frame's raw messages, never an identity.
-- `Player` mirrors the game's own counters (`score`, `teamwork_score`, `kills`, `deaths`) from `PlayerUpdate`. The game restores them on reconnect, so a new object for a returning player gets the carried-over numbers. `deaths` skips teamkill victims; true deaths come from the ledger, not from a counter of ours.
-- `PlayerAdd` creates a new `Player` (name, hash, team, squad, health, vehicle) and points the slot at it; `PlayerRemove` unlinks it. A reused slot gets a fresh object, so a held reference keeps the right person. A reconnect is a new object with the same name.
+- `player.state.id` is the current slot, or the last one after leaving. In a state kept by an entry it is the slot at capture, for joining an entry with that frame's raw messages, never an identity.
+- `Player` mirrors the game's own counters (`score`, `teamwork_score`, `kills`, `deaths`) from `PlayerUpdate`. The game restores them on reconnect, and the tracker writes the restored numbers. `deaths` skips teamkill victims; true deaths come from the ledger, not from a counter of ours.
+- `PlayerAdd` creates a `Player` with a fresh `PlayerState` (the tracker's defaults) and points the slot at it; `PlayerRemove` unlinks it and clears soldier, vehicle and squad, as the game does. `GameState.everyone` keeps every player by name, so a reconnect brings back the same `Player` with a fresh state: the tracker's first update after a reconnect is a diff against its defaults. A held reference keeps the right person and `is` compares people.
 - Slot evidence (three Alliance AAS demos, 32/64/128 players): 54-64 ids passed between different players per round (one id held by four), 14-22 players reconnected under a new id (one had three), and the hash was present for every player in two demos and for none in the third. The tracker itself keys players by name (`realitytracker.py:618`). So the name is the per-round identity and the hash is optional.
 - Vehicle ids are the tracker's per-round counter (`realitytracker.py:717-725`), never reused within a round.
-- Consumers that keep state past the current frame copy what they need. `tickets` does this at capture: each entry stores frozen copies of the involved players, because entries are read after the whole round.
+- Consumers that keep state past the current frame keep the `PlayerState`s they need. `tickets` does this at capture: each entry stores the involved players' states, because entries are read after the whole round.
 
 ## Attribution readings
 
@@ -123,14 +121,12 @@ Attribution is not a fact of the demo. The game credits the last hitter for the 
 
 ## Known gaps
 
-- Two players reaching health 0 in the same frame with one ticket: ambiguous.
-- The one-frame lag on some final deaths is observed in one demo. It should be confirmed on more demos and servers.
+- Leaving costs one ticket, up or down (418 up-then-leave changes paired one to one in normal games). That fits the engine firing `PlayerDeath` without `PlayerKilled`, inferred from counts without engine source. Up then leave is the only `Death` with no `Down` before it.
+- A down written with health 0 reads as dead (`docs/internals/facts.md`), so its later death ticket stays `Unexplained`. Rare; the ticket count in its frame (one for a down, two for an outright death) could tell them apart if it ever matters.
 - Commander detection (squad 0 plus the leader flag) should be confirmed on more demos.
-- An `Unexplained` entry's delta includes any bleed since the previous `Tickets` message, because its discrete amount is unknown.
-- The entries made from one `Tickets` message add up to its delta. Bleed has no message of its own, so a message carrying a known cost plus drift yields the cause entry and a `Bleed` entry.
+- The entries made from one `Tickets` message add up to its delta.
 - A cost is capped by the tickets the team had left: a team on 2 tickets losing a 10-ticket tank loses 2. The matcher expects `max(cost, -remaining_before)`. Demos may let tickets go below 0; the ledger clamps at 0, as the game shows.
-- A down's `Tickets` follows its `Kill` directly: both are written by `PlayerKilled` listeners, run one after another in a fixed order, tracker first. The matcher relies on that order.
-- Two final deaths in one state update with two tickets become two `Death`s. The ticket times are exact; only which ticket belongs to which player is arbitrary. Decided (2026-12-14): kept as is, not modelled as uncertainty. Health gives each player's death frame exactly, so every candidate certainly died and per-player counts are exact. A frame is the tracker's time unit, and the swap is limited to deaths at most two frames apart on the same team.
+- A down's `Tickets` follows its `Kill` directly: both are written by `PlayerKilled` listeners, run one after another in a fixed order, tracker first. Pairing uses this only to give a ticket right after a `Kill` to its victim.
 - A `Kill` without a ticket yields nothing. Seen on a bugged map where one team started at 4 tickets and later downs charged nothing.
-- Bleed is a residual. Its plausibility should be checked against the flag state, since a misclassified event would hide in it.
-- Bleed window: a residual becomes `Bleed` only while the team may be bleeding (rules in `docs/tickets.md`, Area bleed), otherwise `Unexplained`. Certain no-bleed: the first 10 minutes. Later only when no enemy is inside the radius of the team's flags, since cap progress has no message and starts the bleed on a last flag. Needs flag state (slice 5) and player positions. An `areaValue` table per map would make it exact.
+- The bleed flag table holds the map versions of the current install. A demo from a map version whose flags moved does not match by position and fails loudly rather than picking a wrong flag.
+- Not supported: one-life events (a death and a ban in one frame show as one change for two tickets), tickets overridden on the server, custom ticket costs.

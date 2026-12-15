@@ -1,5 +1,7 @@
 # Flag losses
 
+Retired (2026-12-15): replaced by `9-flag-losses.md`, which pairs with `FlagUpdate` in the same frame on the tracer; bleed moved to `10-bleed.md`.
+
 ## Parent spec
 
 `spec.md` in this folder. Design: `design.md` in this folder. Game rules: `docs/tickets.md`.

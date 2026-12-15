@@ -33,20 +33,13 @@ from prdemos import tickets as t
 NEAR = 1
 
 
-class _RecordingKeys(t._Keys):
-    last: "_RecordingKeys | None" = None
-
-    def __init__(self) -> None:
-        super().__init__()
-        _RecordingKeys.last = self
-
-
 def classify(demo: Path) -> Counter[str]:
-    t._Keys = _RecordingKeys
     cap = t._capture(prd.GameState(prd.read(demo)))
-    keys = _RecordingKeys.last
-    assert keys is not None
     entries = t._match(cap)
+    t._check_sums(cap, entries)
+    kinds = Counter(type(e).__name__ for e in entries)
+    lone = sum(isinstance(e, t.Unexplained) and e.delta == -1 for e in entries)
+    print("  entries:", dict(kinds.most_common()), "| unexplained -1:", lone)
 
     downs = [e for e in entries if isinstance(e, t.Down)]
     deaths = [e for e in entries if isinstance(e, t.Death)]
@@ -57,20 +50,18 @@ def classify(demo: Path) -> Counter[str]:
         near = [
             d
             for d in cap.drops
-            if d.after == 0
-            and d.before == t.WOUNDED
-            and abs(d.frame - e.frame) <= NEAR
+            if d.after == 0 and d.before == t.WOUNDED and abs(d.frame - e.frame) <= NEAR
         ]
         if not near:
             silent = [
                 d
                 for d in cap.drops
                 if abs(d.frame - e.frame) <= NEAR
-                and d.before not in {t.WOUNDED, None}
-                and keys.players[d.key].team == e.team
+                and d.before is not None
+                and d.before > 0
+                and d.player.team == e.team
                 and not any(
-                    x.victim.name == keys.players[d.key].name
-                    and abs(x.frame - d.frame) <= NEAR
+                    x.victim.name == d.player.name and abs(x.frame - d.frame) <= NEAR
                     for x in downs
                 )
             ]
@@ -81,7 +72,7 @@ def classify(demo: Path) -> Counter[str]:
             continue
         labels = set()
         for d in near:
-            p = keys.players[d.key]
+            p = d.player
             if p.team != e.team:
                 labels.add("other team")
             elif not any(x.victim.name == p.name and x.frame <= d.frame for x in downs):

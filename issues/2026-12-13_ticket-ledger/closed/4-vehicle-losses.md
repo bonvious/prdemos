@@ -1,5 +1,7 @@
 # Vehicle losses
 
+Retired (2026-12-15): replaced by `8-vehicle-losses.md`, which pairs with `VehicleDestroyed` in the same frame on the tracer.
+
 ## Parent spec
 
 `spec.md` in this folder. Design: `design.md` in this folder. Game rules: `docs/tickets.md`.

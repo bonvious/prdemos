@@ -41,7 +41,7 @@ def main() -> None:
             if isinstance(m, prd.Kill):
                 v, a = state.player(m.victim), state.player(m.attacker)
                 print(
-                    f"   Kill {a and a.name} -> {v and v.name} (team {v and v.team}) {m.weapon}"
+                    f"   Kill {a and a.state.name} -> {v and v.state.name} (team {v and v.state.team}) {m.weapon}"
                 )
             else:
                 print("  ", repr(m)[:120])

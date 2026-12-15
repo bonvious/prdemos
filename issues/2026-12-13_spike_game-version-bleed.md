@@ -1,6 +1,6 @@
 # Game version and bleed rules
 
-The ticket ledger's bleed window (`2026-12-13_ticket-ledger/design.md`, Known gaps) depends on bleed rules that changed between game versions. In current server code a flag being capped stops counting for its owner as soon as the cap starts (`docs/tickets.md`, Area bleed), so a team bleeds while still holding its last flag. Older demos likely predate this.
+The ticket ledger decides when a team bleeds (`2026-12-13_ticket-ledger/design.md`, Known gaps) from bleed rules that may have changed between game versions, and from a bleed-flag table taken from the current map configs. Older demos may have run on map versions whose flags or `areaValue`s differ.
 
 ## Questions
 
@@ -11,4 +11,4 @@ The ticket ledger's bleed window (`2026-12-13_ticket-ledger/design.md`, Known ga
 
 ## Output
 
-Findings: a version-to-rules table and how to read a demo's version. Feeds the bleed window in ledger slices 2 and 5.
+Findings: a version-to-rules table and how to read a demo's version. Feeds when a team bleeds in ledger slices 2 and 5.

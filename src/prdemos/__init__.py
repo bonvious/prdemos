@@ -1,7 +1,7 @@
 """PRdemos - Project Reality demo file parser and analyzer."""
 
 from prdemos import tickets
-from prdemos._game_state import GameState, Player
+from prdemos._game_state import GameState, Player, PlayerState, VehicleSeat
 from prdemos._messages import (
     CacheAdd,
     CacheAddRecord,
@@ -81,6 +81,7 @@ __all__ = [
     "PlayerAdd",
     "PlayerAddRecord",
     "PlayerRemove",
+    "PlayerState",
     "PlayerUpdate",
     "PlayerUpdateRecord",
     "PlayerVehicle",
@@ -105,6 +106,7 @@ __all__ = [
     "UnknownMessage",
     "VehicleAdd",
     "VehicleDestroyed",
+    "VehicleSeat",
     "VehicleUpdate",
     "VehicleUpdateRecord",
     "get_ticket_cost",

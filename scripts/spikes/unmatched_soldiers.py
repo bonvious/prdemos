@@ -1,5 +1,8 @@
 """Spike: why some soldier tickets (-1) stay Unexplained.
 
+Superseded by same_frame_deaths.py: this one does not filter by team or skip
+deaths already matched, so its "wounded -> 0" counts are too high.
+
 Usage: uv run python scripts/spikes/unmatched_soldiers.py DEMO...
 
 For each demo prints:
@@ -25,7 +28,7 @@ def main() -> None:
         demo = Path(name)
         cap = t._capture(prd.GameState(prd.read(demo)))
         entries = t._match(cap)
-        drops_by_frame: dict[int, list[t._HealthDrop]] = {}
+        drops_by_frame: dict[int, list[t._StatusDrop]] = {}
         for d in cap.drops:
             drops_by_frame.setdefault(d.frame, []).append(d)
 
@@ -39,7 +42,7 @@ def main() -> None:
                     v = state.player(m.victim)
                     nxt = messages[i + 1] if i + 1 < len(messages) else None
                     kills.setdefault(state.frame, []).append(
-                        (v.team if v else None, isinstance(nxt, prd.Tickets))
+                        (v.state.team if v else None, isinstance(nxt, prd.Tickets))
                     )
 
         offsets = Counter()

@@ -19,7 +19,7 @@ Every discrete ticket change goes through `PRGameMode.addTickets(team, delta)` (
 | Soldier gone for good (`PlayerDeath`) | `realitygamemode.py:195` | -1 | victim's |
 | Vehicle destroyed | `realitygamemode.py:212` | by vehicle type, below | vehicle's |
 | Flag captured | `realityflags.py:388` | `TICKETS_CP` = 30, or the flag's `enemyTicketLossWhenCaptured` | flag's previous owner |
-| Area bleed | `realityflags.py:132-201` | continuous rate | team with weaker area value, see Area bleed |
+| Ticket bleed | `realityflags.py:132-201` | continuous rate | team with weaker area value, see Ticket bleed |
 | Insurgency caches, CNC outposts, objective mode | `gamemodes/*.py` | config values, some positive | per mode |
 
 Consequences:
@@ -28,10 +28,10 @@ Consequences:
 - The attacker never affects tickets. Enemy kills, teamkills and suicides charge the victim's team the same.
 - A vehicle loss charges the vehicle's team regardless of the attacker. Wrecks and soldiers are skipped. The type comes from the root vehicle template via `CONSTANTS.getVehicleType` (substring match on `vehicleTypeMap`).
 - A flag costs tickets only on neutralize followed by capture by the same team. Per-flag overrides exist, so the ledger takes the amount from the observed delta, not from a constant.
-- Area bleed is applied by the engine through `setTicketChangePerSecond`, not `addTickets`. It produces no message and shows up only as drift between consecutive `Tickets` messages.
+- Ticket bleed is applied by the engine through `setTicketChangePerSecond`, not `addTickets`. It produces no message and shows up only as drift between consecutive `Tickets` messages.
 - Tickets can rise in some modes (insurgency cache destroyed, `insurgency.py:403`). Ledger deltas are signed.
 
-## Area bleed
+## Ticket bleed
 
 `updateTicketLoss` (`realityflags.py:132-201`) reruns every 15 s and on flag changes. The rate comes from `calcTicketLossForTeam` (`realitygamemode.py:160`):
 
@@ -68,6 +68,7 @@ A frame is everything between two `Ticks` messages (called a tick elsewhere in p
 
 - Events relative to events: exact order.
 - Events relative to state: up to one frame apart, in either direction.
+- A `Kill` is written only when the game knows the attacker (`realitytracker.py:664`), but the soldier ticket is taken regardless. A down with no known attacker, such as a passenger of a destroyed vehicle, shows as a lone `Tickets` -1 plus that player's health going to -2 or 0. The ledger matches it as a `Down` with `attacker=None`.
 - State relative to state: same snapshot.
 
 ## Health encoding
@@ -76,7 +77,7 @@ A frame is everything between two `Ticks` messages (called a tick elsewhere in p
 
 - 0-100: soldier alive, damage value.
 - -2: soldier exists but damage is out of range. This is the wounded state.
-- 0 is also written when the player has no soldier object. After a down this means the final death.
+- 0 is also written when the player has no soldier object. After a down this means the final death. An alive soldier below 1 HP is written as 0 too, because the tracker truncates health to an integer; it shows as 0 rewritten every few frames.
 - -128: error reading damage.
 
 `is_alive` is `isAlive() and not isManDown()` (`:511`), so it turns false on the down and does not change on the final death. It cannot detect a give-up or bleed-out.

@@ -19,7 +19,20 @@ from prdemos._game_state import GameState
 from prdemos._messages import Message, ServerDetails, Tickets
 from prdemos._reader import read
 
-__all__ = ["Ledger", "TicketEvent", "Unexplained", "ledger"]
+__all__ = [
+    "Bleed",
+    "Death",
+    "Down",
+    "Ledger",
+    "TicketEvent",
+    "Unexplained",
+    "ledger",
+]
+
+BLEED_ROUNDSTART_DELAY = (
+    600  # seconds after staging with no bleed (docs/tickets.md, Area bleed)
+)
+WOUNDED = -2  # PlayerState.health while down
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -30,16 +43,53 @@ class TicketEvent:
     time: float  # seconds since the first message of the demo, staging included
     team: int  # team whose tickets changed: 1 = opfor, 2 = blufor (see ServerDetails)
     delta: int  # signed change, negative for a loss
-    remaining: int  # the team's tickets after the change
+    remaining: int  # the team's tickets after the change, clamped at 0
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Down(TicketEvent):
+    """A soldier wounded or killed outright; not yet a death, see `Death`.
+
+    From a `Kill` and its ticket, or from a lone ticket plus the player's
+    health change when the game knew no attacker and the tracker wrote no `Kill`.
+    """
+
+    victim: PlayerState
+    attacker: PlayerState | None  # None when unknown: empty slot or no Kill
+    revivable: bool  # False when health went straight to 0, as in an exploding vehicle
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Death(TicketEvent):
+    """A soldier gone for good, the game's `PlayerDeath`.
+
+    Gave up, bled out, finished off, left while wounded, or killed outright,
+    which also yields a `Down(revivable=False)` in the same frame.
+    """
+
+    victim: PlayerState
+    downer: PlayerState | None  # attacker of the matching Down
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Bleed(TicketEvent):
+    """Ticket bleed since the team's previous Tickets message.
+
+    Loss over time when the enemy holds more of the map: on most maps, once
+    the team's last flag is lost. Only inside the bleed window; outside it the
+    drift is `Unexplained`.
+    """
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Unexplained(TicketEvent):
     """A change no cause was matched to.
 
-    Its delta also holds any bleed since the team's previous Tickets message,
-    because without a cause the discrete amount is unknown.
+    When no cause matched at all, its delta also holds any bleed since the
+    team's previous Tickets message, because the discrete amount is unknown.
     """
+
+    candidates: tuple[PlayerState, ...] = ()  # players one of whom it may be
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -58,11 +108,27 @@ class _TicketsReading:
     time: float
     team: int
     remaining: int
+    kill: _KillFact | None  # the Kill written right before, of a player of this team
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _StatusDrop:
+    """A step down in life state, seen at the end of a frame.
+
+    Alive to wounded, wounded to dead, alive to dead, or a wounded player
+    leaving, which counts as dead. Other health changes are not kept.
+    """
+
+    frame: int
+    before: int
+    after: int  # 0 or WOUNDED
+    player: PlayerState  # as of this frame; a leaver as of their last frame
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _Capture:
     start: dict[int, int]  # team -> tickets at round start
+    bleed_possible_from: float  # demo time before which no bleed can happen
     tickets: tuple[_TicketsReading, ...]
 
 
@@ -79,7 +145,7 @@ def ledger(demo: str | Path | Iterable[Message]) -> Ledger:
 
 
 def _capture(state: GameState) -> _Capture:
-    start: dict[int, int] | None = None
+    details: ServerDetails | None = None
     tickets: list[_TicketsReading] = []
     for messages in state.advance():
         for message in messages:

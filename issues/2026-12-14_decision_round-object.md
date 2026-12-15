@@ -14,6 +14,10 @@ Where do facts about the whole round live: server details (map, layer, `briefing
 
 None yet. The `Round` option reads best: "the state" is what is true at this frame, "the round" is what is true of the whole demo.
 
+## Related
+
+The ledger's player shape (slice 2c) settled on an entity holding a frozen value: the live `Player` holds a `PlayerState` rebuilt on every change. The round question has the same shape: something that lasts the whole round, and what is true at one frame. A frozen state for the whole round per frame would cost far more than a player's (every player, vehicle and flag), so the parallel may hold for naming and roles rather than for freezing.
+
 ## Blocks
 
 Nothing in the ticket ledger. Needed before `2026-12-14_feature_round-outcome.md` and `2026-12-13_feature_round-clock.md` pick where their results live.

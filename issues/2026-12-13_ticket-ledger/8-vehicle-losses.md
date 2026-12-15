@@ -1,0 +1,33 @@
+# Vehicle losses
+
+Replaces `4-vehicle-losses.md`.
+
+## Parent spec
+
+`spec.md` in this folder. Design: `design.md` in this folder (Mechanism, Entries). Game rules: `docs/tickets.md`.
+
+## What to build
+
+`VehicleLoss` entries in `_TicketTracer`: a vehicle ticket pairs with its `VehicleDestroyed` in the same frame, written before the ticket. The cost is checked against the game's vehicle cost table, never used to pair; custom ticket costs are not supported. Everyone inside is recorded as `casualties` with seats, so any reading (seat 0, crew, whole vehicle) stays possible.
+
+## Acceptance criteria
+
+- [ ] `GameState` vehicles hold team, type and occupants with seats, and keep `last_driver` (last player in seat 0) after they get out
+- [ ] A ticket with a `VehicleDestroyed` of that team's vehicle earlier in the same frame becomes `VehicleLoss` with the shooter, `casualties` and `last_driver`; wrecks are skipped
+- [ ] A cost that differs from the table is reported by the check, not repaired
+- [ ] Every casualty gets `Down(revivable=False)` and `Death` in the loss frame, through the soldier path
+- [ ] Tests: a vehicle loss with casualties, an empty vehicle with `last_driver`, a wreck
+- [ ] Real-demo check on pub demos: no loss bigger than -1 is left `Unexplained` when a `VehicleDestroyed` is in its frame
+- [ ] README and `docs/tickets.md` updated for what this slice adds
+
+## Blocked by
+
+Blocked by `7-soldier-tickets.md`
+
+## User stories addressed
+
+- User story 15
+- User story 16
+- User story 17
+- User story 34
+- User story 42
