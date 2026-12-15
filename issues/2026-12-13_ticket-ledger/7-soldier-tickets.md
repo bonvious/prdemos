@@ -21,7 +21,7 @@ Replace the capture/match code in `tickets.py` with `_TicketTracer`, one pass ov
 - [x] A ticket right after a `Kill` goes to that `Kill`'s victim
 - [x] When tickets and changes do not pair one to one, the ticket is `Unexplained` with its team and candidates
 - [x] A ticket is final at the end of its frame; entries come out in ticket position order (frame, message index), no sort
-- [x] A loss no ticket charges within 2 frames, or before the demo ends, is listed in `Ledger.uncharged`; expected only after a team hits 0 tickets or the clock reaches the round length, when the game takes none
+- [x] A loss no ticket charges within 2 frames, or before the demo ends, is listed in `Ledger.uncharged`, except losses whose ticket could have fallen after a team's first `Tickets` at 0 or below, when the game takes none
 - [x] The entries of one `Tickets` message add up to its delta; costs are capped at the tickets the team had left
 - [x] Deleted: `_Capture`, `_KillFact`, `_StatusDrop`, `_TicketsReading`, `_match`, `WOUNDED` and their helpers; the "bleed window" wording in the `tickets.py` docstrings
 - [x] Tests through `ledger()` on synthetic frames, one per rule above

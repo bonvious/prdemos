@@ -103,9 +103,8 @@ class Unexplained(TicketEvent):
 class Uncharged:
     """A soldier loss no ticket charged: a sign something went off.
 
-    Expected only where the game takes no ticket: in the 5 s after the round
-    starts ending, or on a team at 0 (docs/tickets.md). Anywhere else the
-    ledger misread something. Not an entry: it changed no ticket count.
+    The game takes no ticket once a team hits 0, so losses that may fall in
+    that time are left out. Not an entry: it changed no ticket count.
     """
 
     kind: type[Down | Death]
@@ -141,11 +140,11 @@ def ledger(demo: str | Path | Iterable[Message]) -> Ledger:
 
 
 @dataclass(slots=True, kw_only=True, eq=False)
-class _Uncharged:
+class _Pending:
     """A soldier loss no ticket has charged yet.
 
-    One per ticket: an outright death is an uncharged `Down` and an
-    uncharged `Death`. Mutable while it waits, because the `Kill` naming the
+    One per ticket: an outright death is a pending `Down` and a
+    pending `Death`. Mutable while it waits, because the `Kill` naming the
     attacker can come after the status change.
     """
 
@@ -157,7 +156,7 @@ class _Uncharged:
     weapon: str | None = None  # Down: from the Kill
     killed: bool = False  # Down: a Kill named this victim, so its ticket follows it
     revivable: bool = True  # Down: False when outright
-    down: _Uncharged | None = None  # Death: the soldier's Down, for the downer
+    down: _Pending | None = None  # Death: the soldier's Down, for the downer
     disconnected: bool = False  # Death: left the server
     shared: bool = False  # offered with others to fewer tickets: never paired alone
 
@@ -201,7 +200,7 @@ class _TicketTracer:
     """Walks a round once and traces each ticket back to what cost it.
 
     Per frame: read the messages, compare every player's status with the
-    previous frame, attach each `Kill` to its victim's uncharged Down, charge the
+    previous frame, attach each `Kill` to its victim's pending Down, charge the
     frame's tickets, and drop losses that waited too long. A ticket is
     final at the end of its frame, so entries come out in ticket position
     order. One use: `trace()` consumes the messages.
@@ -211,10 +210,13 @@ class _TicketTracer:
         self._state = GameState(messages)
         self._remaining: dict[int, int] = {}  # team -> tickets, clamped at 0
         self._last: dict[str, PlayerState] = {}  # nick -> state a frame ago
-        self._downs: dict[str, _Uncharged] = {}  # nick -> Down of the soldier now down
-        self._uncharged: list[_Uncharged] = []  # oldest first
+        self._downs: dict[str, _Pending] = {}  # nick -> Down of the soldier now down
+        self._pending: list[_Pending] = []  # oldest first
         self._entries: list[TicketEvent] = []
-        self._expired: list[_Uncharged] = []  # losses no ticket charged
+        self._expired: list[_Pending] = []  # losses no ticket charged
+        # Frame of the first Tickets at 0 or below: the round is ending, and
+        # the game takes no ticket after it (docs/tickets.md, Round end)
+        self._ending: int | None = None
 
     def trace(self) -> Ledger:
         steps = self._state.advance()
@@ -231,10 +233,12 @@ class _TicketTracer:
             self._attach(kills)
             self._charge(tickets)
             self._expire()
-        self._expired.extend(self._uncharged)  # no ticket comes after the last frame
+        self._expired.extend(self._pending)  # no ticket comes after the last frame
         return Ledger(
             entries=tuple(self._entries),
-            uncharged=tuple(u.published() for u in self._expired),
+            uncharged=tuple(
+                u.published() for u in self._expired if not self._maybe_free(u)
+            ),
         )
 
     def _read(
@@ -250,6 +254,8 @@ class _TicketTracer:
                     kills.append(message)
                 case Tickets(team=team, tickets=count):
                     after = max(count, 0)
+                    if count <= 0 and self._ending is None:
+                        self._ending = self._state.frame
                     tickets.append(
                         _TicketChange(
                             frame=self._state.frame,
@@ -285,13 +291,11 @@ class _TicketTracer:
         """
         now = {p.nick: p.state for p in self._state.players}
         for nick, before in self._last.items():
-            self._uncharged.extend(self._losses(before, now.get(nick)))
+            self._pending.extend(self._losses(before, now.get(nick)))
         self._last = now
 
-    def _losses(
-        self, before: PlayerState, after: PlayerState | None
-    ) -> list[_Uncharged]:
-        """The uncharged losses a status change makes, one per ticket."""
+    def _losses(self, before: PlayerState, after: PlayerState | None) -> list[_Pending]:
+        """The pending losses a status change makes, one per ticket."""
         frame, time = self._state.frame, self._state.time
         nick = before.nick
         now = Status.DISCONNECTED if after is None else after.status
@@ -300,7 +304,7 @@ class _TicketTracer:
                 # The victim as of the frame before: leaving clears the squad
                 down = self._downs.pop(nick, None)
                 return [
-                    _Uncharged(
+                    _Pending(
                         kind=Death,
                         frame=frame,
                         time=time,
@@ -310,24 +314,24 @@ class _TicketTracer:
                     )
                 ]
             case Status.UP, Status.DOWN, PlayerState():
-                self._downs[nick] = _Uncharged(
+                self._downs[nick] = _Pending(
                     kind=Down, frame=frame, time=time, victim=after
                 )
                 return [self._downs[nick]]
             case Status.UP, Status.DEAD, PlayerState():
-                down = _Uncharged(
+                down = _Pending(
                     kind=Down, frame=frame, time=time, victim=after, revivable=False
                 )
                 return [
                     down,
-                    _Uncharged(
+                    _Pending(
                         kind=Death, frame=frame, time=time, victim=after, down=down
                     ),
                 ]
             case Status.DOWN, Status.DEAD, PlayerState():
                 down = self._downs.pop(nick, None)
                 return [
-                    _Uncharged(
+                    _Pending(
                         kind=Death, frame=frame, time=time, victim=after, down=down
                     )
                 ]
@@ -345,7 +349,7 @@ class _TicketTracer:
             down = next(
                 (
                     c
-                    for c in self._uncharged
+                    for c in self._pending
                     if c.kind is Down and c.nick == victim.nick and not c.killed
                 ),
                 None,
@@ -358,19 +362,19 @@ class _TicketTracer:
             down.killed = True
 
     def _charge(self, tickets: list[_TicketChange]) -> None:
-        """Charge the frame's tickets to uncharged losses and emit entries.
+        """Charge the frame's tickets to pending losses and emit entries.
 
         A ticket right after a Kill charges that victim's Down. The other soldier
-        tickets of a team charge its uncharged losses only when they pair one to
+        tickets of a team charge its pending losses only when they pair one to
         one; otherwise each is `Unexplained` with their players as candidates,
         and those losses are never paired alone again.
         """
-        charged: dict[int, _Uncharged] = {}  # ticket index -> loss it charges
+        charged: dict[int, _Pending] = {}  # ticket index -> loss it charges
         for i, t in enumerate(tickets):
             down = self._killed_down(t)
             if down is not None:
                 charged[i] = down
-                self._uncharged.remove(down)
+                self._pending.remove(down)
         candidates: dict[int, tuple[PlayerState, ...]] = {}
         for team in (1, 2):
             # A soldier ticket without its Kill is exactly -1: a bigger loss
@@ -400,17 +404,17 @@ class _TicketTracer:
         self,
         lone: list[int],
         team: int,
-        charged: dict[int, _Uncharged],
+        charged: dict[int, _Pending],
         candidates: dict[int, tuple[PlayerState, ...]],
     ) -> None:
-        """Charge a team's uncharged losses to its lone soldier tickets.
+        """Charge a team's pending losses to its lone soldier tickets.
 
         Only one to one, where every -1 is interchangeable. A Down named by a
         Kill waits for the ticket after its Kill, so it is no candidate.
         """
         waiting = [
             c
-            for c in self._uncharged
+            for c in self._pending
             if c.victim.team == team and not (c.kind is Down and c.killed)
         ]
         if not lone or not waiting:
@@ -418,7 +422,7 @@ class _TicketTracer:
         if len(lone) == len(waiting) and not any(c.shared for c in waiting):
             for i, u in zip(lone, waiting, strict=True):
                 charged[i] = u
-                self._uncharged.remove(u)
+                self._pending.remove(u)
             return
         players = _distinct(c.victim for c in waiting)
         for u in waiting:
@@ -426,20 +430,20 @@ class _TicketTracer:
         for i in lone:
             candidates[i] = players
 
-    def _killed_down(self, t: _TicketChange) -> _Uncharged | None:
+    def _killed_down(self, t: _TicketChange) -> _Pending | None:
         """The waiting Down of the victim of the Kill right before `t`."""
         if t.killed is None:
             return None
         return next(
             (
                 c
-                for c in self._uncharged
+                for c in self._pending
                 if c.kind is Down and c.killed and c.nick == t.killed
             ),
             None,
         )
 
-    def _emit_charged(self, t: _TicketChange, u: _Uncharged) -> None:
+    def _emit_charged(self, t: _TicketChange, u: _Pending) -> None:
         """The loss's entry, after any drift folded into the same message.
 
         A soldier costs 1, or what the team had left. Drift is `Unexplained`:
@@ -485,11 +489,19 @@ class _TicketTracer:
                 )
             )
 
+    def _maybe_free(self, u: _Pending) -> bool:
+        """Whether a loss's ticket could have fallen after the round began ending.
+
+        Tickets later in the ending frame are still taken, so a loss whose
+        whole wait lies within it or before it was owed a ticket.
+        """
+        return self._ending is not None and u.frame + TICKET_WAIT_FRAMES > self._ending
+
     def _expire(self) -> None:
         """Drop losses whose last frame to be charged in has passed."""
         last = self._state.frame - TICKET_WAIT_FRAMES
-        self._expired.extend(c for c in self._uncharged if c.frame <= last)
-        self._uncharged = [c for c in self._uncharged if c.frame > last]
+        self._expired.extend(c for c in self._pending if c.frame <= last)
+        self._pending = [c for c in self._pending if c.frame > last]
 
 
 def _distinct(players: Iterable[PlayerState]) -> tuple[PlayerState, ...]:

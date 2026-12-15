@@ -381,3 +381,15 @@ class TestSoldierTickets:
         assert result.entries == ()
         (u,) = result.uncharged
         assert (u.kind, u.frame, u.victim.nick, u.revivable) == (Down, 1, "a", True)
+
+    @pytest.mark.parametrize(("down_frame", "listed"), [(2, True), (3, False)])
+    def test_losses_that_may_fall_after_a_team_hits_zero_are_left_out(
+        self, down_frame, listed
+    ):
+        # Team 1 hits 0 in frame 4; the game takes no ticket after that frame.
+        frames: list[list[Message]] = [[] for _ in range(5)]
+        frames[down_frame - 1].append(downed(C))
+        frames[3] += [kill(A), TicketsTeam1(tickets=0), downed(A)]
+        result = play(*frames, tickets1=1)
+        assert rows(result.entries) == [("Down", 4, -1, 0, "a", "b", "rifle", True)]
+        assert [u.victim.nick for u in result.uncharged] == (["c"] if listed else [])

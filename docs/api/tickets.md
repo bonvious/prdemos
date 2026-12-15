@@ -39,11 +39,11 @@ An outright death gives a `Down(revivable=False)` and a `Death` in the same fram
 - A ticket right after a `Kill` is that victim's `Down`.
 - The team's other -1 tickets of a frame are charged to its uncharged losses when the counts match one to one; every -1 is interchangeable, so which ticket goes to whom does not matter. When the counts differ, nothing is guessed: each ticket is `Unexplained` with the waiting players as candidates, and those losses are never charged alone afterwards.
 - A ticket is final at the end of its frame, so entries come in ticket order (frame, then message) without sorting.
-- After a team reaches 0 tickets, the game plays on for about 5 s without taking any. Downs and deaths in that time get no ticket, so they end up in `uncharged`.
+- After a team reaches 0 tickets, the game plays on for about 5 s without taking any. Tickets later in the frame of the zero are still taken. Losses whose ticket could have fallen after that frame are left out of `uncharged`.
 
 ## Uncharged losses
 
-`Ledger.uncharged` lists the soldier losses no ticket charged, oldest first, as `Uncharged`. They are a sign something went off: the game takes no ticket only in the 5 s after the round starts ending and from a team at 0, so an uncharged loss anywhere else means the ledger misread something. They are not entries, because they changed no ticket count.
+`Ledger.uncharged` lists the soldier losses no ticket charged, oldest first, as `Uncharged`. They are a sign something went off: the game takes no ticket only once the round is ending, and losses from that time are left out. The cut starts at the first `Tickets` at 0 or below; a round that ends by bleed writes no such message, so its last seconds are not cut. They are not entries, because they changed no ticket count.
 
 `Uncharged` has `kind` (`Down` or `Death`), `frame` and `time` of the status change, `victim`, the `Down` fields `attacker`, `weapon` and `revivable`, the `Death` fields `downer` and `disconnected`, and `candidate`: True when the loss was offered with others to an `Unexplained` ticket, which may have been its own.
 

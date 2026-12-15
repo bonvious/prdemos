@@ -17,7 +17,7 @@ Replaces `4-vehicle-losses.md`.
 - [ ] A cost that differs from the table is reported by the check, not repaired
 - [ ] Every casualty gets `Down(revivable=False)` and `Death` in the loss frame, through the soldier path
 - [ ] Tests: a vehicle loss with casualties, an empty vehicle with `last_driver`, a wreck
-- [ ] Real-demo check on pub demos: no loss bigger than -1 is left `Unexplained` when a `VehicleDestroyed` is in its frame
+- [ ] Real-demo check on pub demos: no loss bigger than -1 is left `Unexplained` when a `VehicleDestroyed` is in its frame; count costed `VehicleDestroyed` with no ticket before the round starts ending. A vehicle loss never waits (`scripts/spikes/big_loss_evidence.py`: ticket in the same frame, after the message, 135 of 135), so `uncharged` stays soldier-only unless that count is above 0
 - [ ] README and `docs/tickets.md` updated for what this slice adds
 
 ## Blocked by
