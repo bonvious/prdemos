@@ -49,6 +49,8 @@ Recommendation: D. It removes the duplication without giving up anything from 1-
 
 Decided (2026-12-14): D. Done: `PlayerState` replaces `PlayerSnapshot`, `_reset` is gone, `PlayerSnapshot.of` is gone. Spike with data: `scripts/spikes/player_state_cost.py`. Ledger counts unchanged on the three demos.
 
+Reversed (2026-12-15): A, the fallback above. Live links decided it: `player.vehicle` is to be the live `Vehicle` (slice 8), which a frozen value can't hold, so a live object holds the link and the snapshot holds the id and seat. With D that fact would be stored twice, on `Player` and in `player.state`. A also gives `p.health`. The duplication is checked by a test that both classes have the same fields, every one carried; `Player.snapshot()` is cached until a field changes, so taking one each frame costs what D's state did. `PlayerState` is now `PlayerSnapshot` again.
+
 ## Acceptance criteria
 
 - [x] Snapshot type decided and written in `design.md`: D, entity holding a frozen `PlayerState`

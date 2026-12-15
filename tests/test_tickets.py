@@ -1,8 +1,10 @@
 """Tests for the game state walk and the ticket ledger, on synthetic streams."""
 
+from dataclasses import fields
+
 import pytest
 
-from prdemos import GameState, Status
+from prdemos import GameState, Player, PlayerSnapshot, Status, VehicleSeat
 from prdemos._messages import (
     Kill,
     MapInfo,
@@ -87,7 +89,7 @@ class TestPlayers:
         )
         assert state.players == ()
         (a,) = state.everyone
-        s = a.state
+        s = a
         assert (s.health, s.vehicle, s.squad, s.is_squad_leader) == (0, None, 0, False)
         assert s.status is Status.DISCONNECTED
         assert (s.team, s.kills, s.score) == (1, 5, 40)
@@ -111,14 +113,14 @@ class TestPlayers:
         next(steps)
         (after,) = state.players
         assert after is before
-        s = after.state
+        s = after
         assert (s.id, s.team, s.health, s.squad, s.kills) == (7, 2, 0, 0, 0)
 
 
 def status_after(*records: PlayerUpdateRecord) -> Status:
     state = walk([joins(3, "a"), *(PlayerUpdate(players=[r]) for r in records)])
     (a,) = state.players
-    return a.state.status
+    return a.status
 
 
 class TestStatus:
@@ -147,11 +149,43 @@ class TestNicks:
         state = walk([joins(3, "TAG nick"), PlayerRemove(id=3), joins(5, " nick")])
         (p,) = state.everyone
         assert state.players == (p,)
-        assert (p.nick, p.state.prefix, p.state.name) == ("nick", "", " nick")
+        assert (p.nick, p.prefix, p.name) == ("nick", "", " nick")
 
     def test_two_connected_players_with_one_nick_fail_loudly(self):
         with pytest.raises(ValueError, match="same nick"):
             walk([joins(3, "A nick"), joins(5, "B nick")])
+
+
+class TestSnapshot:
+    def test_snapshot_holds_every_field_of_the_player(self):
+        # The two classes list the fields apart, so they must not drift.
+        # Every field is off its default, so a field left out shows.
+        a = Player(
+            id=3,
+            name="TAG a",
+            hash="h",
+            team=1,
+            squad=4,
+            is_squad_leader=True,
+            status=Status.DOWN,
+            health=-2,
+            vehicle=VehicleSeat(id=9, seat_number=1, seat_name="gunner"),
+            score=40,
+            teamwork_score=7,
+            kills=5,
+            deaths=2,
+        )
+        live = {f.name for f in fields(Player) if f.init}
+        assert live == {f.name for f in fields(PlayerSnapshot)}
+        snap = a.snapshot()
+        assert {n: getattr(snap, n) for n in live} == {n: getattr(a, n) for n in live}
+
+    def test_a_kept_snapshot_stays_true_to_its_moment(self):
+        a = Player(id=3, name=" a", hash=None, team=1)
+        before = a.snapshot()
+        assert a.snapshot() is before  # nothing changed: no new object
+        a.team = 2
+        assert (before.team, a.snapshot().team) == (1, 2)
 
 
 class TestLedger:

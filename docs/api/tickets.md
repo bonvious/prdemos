@@ -23,7 +23,7 @@ The ledger holds facts only. Summing by team, squad or player, and choosing who 
 
 An `Entry` is one ticket change: `frame` and `time` of the `Tickets` message (seconds since the first message, staging included), `team` (1 or 2), `delta` (signed, negative for a loss), `remaining` (the team's tickets after it, clamped at 0) and `cause`, what it was charged to. Match on `entry.cause`, or on `Entry(cause=Down(...))` to bind ticket and cause fields at once.
 
-A soldier loss (`Down`, `Death`) has its own `frame` and `time`: when its status change was seen, which can be up to 2 frames before its ticket. Players in causes are `PlayerState`s as of the event, so team and squad are those at that moment.
+A soldier loss (`Down`, `Death`) has its own `frame` and `time`: when its status change was seen, which can be up to 2 frames before its ticket. Players in causes are `PlayerSnapshot`s as of the event, so team and squad are those at that moment.
 
 | Cause | Fields | Meaning |
 | --- | --- | --- |

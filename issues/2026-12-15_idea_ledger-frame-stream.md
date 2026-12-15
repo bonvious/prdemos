@@ -23,7 +23,7 @@ About 30-40 lines and 3-4 tests: `trace()`'s loop becomes a generator yielding e
 
 - Observer: the user drives `state.advance()` and feeds each frame to a `Tracer.step(state, messages)` returning new entries.
 - Provenance: each `Entry` keeps the raw messages it came from (its `Tickets`, `Kill`, `PlayerUpdate` record).
-- Richer snapshots: entries capture more frozen state at the event (squad, vehicle), as `PlayerState` does for players.
+- Richer snapshots: entries capture more frozen state at the event (squad, vehicle), as `PlayerSnapshot` does for players.
 - Frame as join key: keep the ledger eager, document `frame` as the key, and let users walk `GameState` a second time and join.
 
 ## When

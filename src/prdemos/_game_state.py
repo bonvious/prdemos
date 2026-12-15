@@ -9,7 +9,7 @@ Tracker timing).
 """
 
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, fields
 from enum import StrEnum, auto
 
 from prdemos._messages import (
@@ -49,17 +49,40 @@ class Status(StrEnum):
     DISCONNECTED = auto()
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class PlayerState:
-    """A player as of one moment: a value that never changes.
+class _Named:
+    """Prefix and nick from `name`, shared by `Player` and `PlayerSnapshot`."""
 
-    The live `Player` holds the current one and gets a new one on every
-    change, so a state kept from the past stays true to its moment.
+    __slots__ = ()
+    name: str
+
+    @property
+    def prefix(self) -> str:
+        """Clan prefix, "" without one. Chosen in launcher; can change on reconnect."""
+        prefix, _, _ = self.name.rpartition(" ")
+        return prefix
+
+    @property
+    def nick(self) -> str:
+        """The account name: the name without the prefix. Never changes."""
+        _, _, nick = self.name.rpartition(" ")
+        return nick
+
+
+@dataclass(slots=True, eq=False, kw_only=True)
+class Player(_Named):
+    """A player of the round: the person, updated in place every frame.
+
+    Identity is the object itself: a reconnect brings back the same
+    `Player`, so a held reference always means the same person and `is`
+    compares people. The nick is the key: unique among connected players,
+    and kept when the prefix changes. Read-only for consumers: `GameState`
+    writes it. Keep a `snapshot()` to remember how a player was.
+
     Defaults are the tracker's own, so a field it never wrote holds its
     default. The hash is often missing.
     """
 
-    id: int  # slot at the time; slots are reused, so not an identity
+    id: int  # slot now, or the last one after leaving; reused, so not an identity
     name: str  # as written: `PREFIX nick`, or ` nick` (leading space) without a prefix
     hash: str | None  # None when the server doesn't write it
     team: int = 0  # 1 or 2, 0 before the first assignment
@@ -75,34 +98,61 @@ class PlayerState:
     teamwork_score: int = 0
     kills: int = 0
     deaths: int = 0  # skips teamkill victims, unlike tickets
+    # The last snapshot, until a field changes
+    _snapshot: PlayerSnapshot | None = field(default=None, init=False, repr=False)
 
-    @property
-    def prefix(self) -> str:
-        """Clan prefix, "" without one. Chosen in launcher; can change on reconnect."""
-        return self.name.rpartition(" ")[0]
+    def __setattr__(self, name: str, value: object) -> None:
+        """Drop the cached snapshot when a field really changes."""
+        if name != "_snapshot" and getattr(self, name, _UNSET) != value:
+            object.__setattr__(self, "_snapshot", None)
+        object.__setattr__(self, name, value)
 
-    @property
-    def nick(self) -> str:
-        """The account name: the name without the prefix. Never changes."""
-        return self.name.rpartition(" ")[2]
+    def snapshot(self) -> PlayerSnapshot:
+        """The player as of now, frozen. The same object until a field changes."""
+        if self._snapshot is None:
+            self._snapshot = PlayerSnapshot(
+                id=self.id,
+                name=self.name,
+                hash=self.hash,
+                team=self.team,
+                squad=self.squad,
+                is_squad_leader=self.is_squad_leader,
+                status=self.status,
+                health=self.health,
+                vehicle=self.vehicle,
+                score=self.score,
+                teamwork_score=self.teamwork_score,
+                kills=self.kills,
+                deaths=self.deaths,
+            )
+        return self._snapshot
 
 
-@dataclass(slots=True, eq=False)
-class Player:
-    """A player of the round: the person, whose state changes.
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PlayerSnapshot(_Named):
+    """A player as of one moment: a value that never changes.
 
-    Identity is the object itself: a reconnect brings back the same
-    `Player`, so a held reference always means the same person and `is`
-    compares people. The nick is the key: unique among connected players,
-    and kept when the prefix changes.
+    Taken with `Player.snapshot()`. Holds what was true of the player then,
+    so it stays true to its moment whatever the player does later. The
+    fields are the `Player`'s; see there.
     """
 
-    state: PlayerState  # as of the current frame
+    id: int
+    name: str
+    hash: str | None
+    team: int = 0
+    squad: int = 0
+    is_squad_leader: bool = False
+    status: Status = Status.DEAD
+    health: int = 0
+    vehicle: VehicleSeat | None = None
+    score: int = 0
+    teamwork_score: int = 0
+    kills: int = 0
+    deaths: int = 0
 
-    @property
-    def nick(self) -> str:
-        """The key: never changes for a `Player`."""
-        return self.state.nick
+
+_UNSET = object()  # no value yet: a field set for the first time
 
 
 class GameState:
@@ -187,17 +237,19 @@ class GameState:
 
         The tracker writes a reconnected player's first update as a diff
         against its fresh defaults, so the returning player is reset to
-        a new player's state before any update applies.
+        a new player's fields before any update applies.
         """
-        fresh = PlayerState(id=slot, name=name, hash=player_hash)
+        fresh = Player(id=slot, name=name, hash=player_hash)
         p = self._everyone.get(fresh.nick)
         if p is None:
-            p = self._everyone[fresh.nick] = Player(fresh)
+            p = self._everyone[fresh.nick] = fresh
         elif any(q is p for q in self._players.values()):
-            msg = f"{name!r} joined while {p.state.name!r} is connected: same nick"
+            msg = f"{name!r} joined while {p.name!r} is connected: same nick"
             raise ValueError(msg)
         else:
-            p.state = fresh
+            for f in fields(Player):
+                if f.init:
+                    setattr(p, f.name, getattr(fresh, f.name))
         return p
 
 
@@ -208,59 +260,41 @@ def _leave(p: Player) -> None:
     game's rules instead. Team and counters stay as last written: the side
     they played for, and the score the game restores on reconnect.
     """
-    p.state = replace(
-        p.state,
-        status=Status.DISCONNECTED,
-        health=0,
-        vehicle=None,
-        squad=0,
-        is_squad_leader=False,
-    )
+    p.status = Status.DISCONNECTED
+    p.health = 0
+    p.vehicle = None
+    p.squad = 0
+    p.is_squad_leader = False
 
 
 def _update(p: Player, r: PlayerUpdateRecord) -> None:
     """Apply the fields an update carries; None means unchanged.
 
-    Most records carry only fields the state doesn't hold (position, ping),
-    so the state is rebuilt only when one of its own fields changed.
+    Most records carry only fields the player doesn't hold (position, ping).
+    Status comes from the alive flag and health together, so it is worked
+    out before health changes.
     """
-    if (
-        r.team is None
-        and r.squad is None
-        and r.is_squad_leader is None
-        and r.is_alive is None
-        and r.health is None
-        and r.vehicle is None
-        and r.score is None
-        and r.teamwork_score is None
-        and r.kills is None
-        and r.deaths is None
-    ):
-        return
-    s = p.state
-    health = s.health if r.health is None else r.health
-    p.state = PlayerState(
-        id=s.id,
-        name=s.name,
-        hash=s.hash,
-        team=s.team if r.team is None else r.team,
-        squad=s.squad if r.squad is None else r.squad,
-        is_squad_leader=(
-            s.is_squad_leader if r.is_squad_leader is None else r.is_squad_leader
-        ),
-        status=_status(
-            up=s.status is Status.UP if r.is_alive is None else r.is_alive,
-            health=health,
-        ),
-        health=health,
-        vehicle=s.vehicle if r.vehicle is None else _vehicle_seat(r.vehicle),
-        score=s.score if r.score is None else r.score,
-        teamwork_score=s.teamwork_score
-        if r.teamwork_score is None
-        else r.teamwork_score,
-        kills=s.kills if r.kills is None else r.kills,
-        deaths=s.deaths if r.deaths is None else r.deaths,
-    )
+    if r.is_alive is not None or r.health is not None:
+        up = p.status is Status.UP if r.is_alive is None else r.is_alive
+        health = p.health if r.health is None else r.health
+        p.status = _status(up=up, health=health)
+        p.health = health
+    if r.team is not None:
+        p.team = r.team
+    if r.squad is not None:
+        p.squad = r.squad
+    if r.is_squad_leader is not None:
+        p.is_squad_leader = r.is_squad_leader
+    if r.vehicle is not None:
+        p.vehicle = _vehicle_seat(r.vehicle)
+    if r.score is not None:
+        p.score = r.score
+    if r.teamwork_score is not None:
+        p.teamwork_score = r.teamwork_score
+    if r.kills is not None:
+        p.kills = r.kills
+    if r.deaths is not None:
+        p.deaths = r.deaths
 
 
 def _status(*, up: bool, health: int) -> Status:
