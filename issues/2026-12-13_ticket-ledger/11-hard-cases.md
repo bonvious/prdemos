@@ -21,7 +21,7 @@ Decide, from pub numbers, which rare soldier cases earn a rule. Slice 7 leaves t
 - Victim uncertain: 238 -1 tickets `Unexplained` with candidates, about 5 a round. 235 uncharged losses were offered to them (178 `Death`, 57 `Down`).
 - -1 tickets with no candidates: 30. Health-0 downs are among them, and so are losses of vehicles nobody entered, which the tracker never writes (backlog).
 - Status changes left without a ticket outside round end, never offered to one: 45 `Death`, 36 `Down`, plus 3 `VehicleLoss`. About 1.7 a round.
-- `Unexplained` below -1: 19, most on Fields of Kassel 64 (8), Icebreaker 64 (4) and Dovre 64 (3): missed bleed or an untraced cost.
+- `Unexplained` below -1: 19, most on Fields of Kassel 64 (8), Icebreaker 64 (4) and Dovre 64 (3): missed bleed or an untraced cost. Kassel's were bleed from round start on the old bleed system; since 2026-12-16 the ledger knows those layers, and 7 of the 8 are `Bleed` now.
 - `Unexplained` 0: 11, all in the frame where the team reached 0, after its last ticket. Messages the game still writes there, capped at 0. Not a case.
 
 ## Acceptance criteria

@@ -24,6 +24,7 @@ from prdemos._messages import (
     FlagListRecord,
     FlagUpdate,
     Kill,
+    MapInfo,
     Message,
     ServerDetails,
     Tickets,
@@ -53,6 +54,26 @@ _FLAG_COSTS = {"gpm_skirmish": -10}
 _FLAG_COST = -30
 # No bleed for the first 10 minutes of a round (`BLEED_ROUNDSTART_DELAY`)
 BLEED_DELAY_SECONDS = 600
+# AAS layers on the old bleed system, which bleeds from round start: their
+# configs place `dummy_useOldBleedSystem`, and `updateTicketLoss` checks it
+# before the delay (realityflags.py:176). The demo does not carry it.
+_OLD_BLEED_LAYERS = frozenset(
+    {
+        ("bamyan", 32),
+        ("battle_of_kerch", 32),
+        ("battle_of_kerch", 64),
+        ("fields_of_kassel", 64),
+        ("fields_of_kassel", 128),
+        ("korbach_offensive", 64),
+        ("korbach_offensive", 128),
+        ("kunar_province", 32),
+        ("operation_soul_rebel", 16),
+        ("operation_soul_rebel", 64),
+        ("ramiel", 64),
+        ("stalingrad", 32),
+        ("stalingrad_summer", 32),
+    }
+)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -279,7 +300,7 @@ class _TicketTracer:
                 self._remaining = {1: max(team1, 0), 2: max(team2, 0)}
                 self._flag_cost = _FLAG_COSTS.get(m.gamemode, _FLAG_COST)
                 # The demo starts at briefing (docs/internals/facts.md)
-                self._bleed_allowed_from = briefing + BLEED_DELAY_SECONDS
+                self._bleed_allowed_from = briefing + _bleed_delay(m)
             case _:
                 msg = "demo does not start with ServerDetails"
                 raise ValueError(msg)
@@ -669,3 +690,9 @@ def _mains(flags: Iterable[FlagListRecord]) -> frozenset[int]:
         smallest = min((f.radius for f in own), default=None)
         mains.update(f.id for f in own if f.radius == smallest)
     return frozenset(mains)
+
+
+def _bleed_delay(m: MapInfo) -> int:
+    """Seconds into the round before a team can bleed."""
+    old = m.gamemode == "gpm_cq" and (m.name, m.layer) in _OLD_BLEED_LAYERS
+    return 0 if old else BLEED_DELAY_SECONDS

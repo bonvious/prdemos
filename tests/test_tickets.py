@@ -48,7 +48,10 @@ from prdemos.tickets import (
 
 
 def server_details(
-    tickets1: int = 300, tickets2: int = 200, gamemode: str = "gpm_cq"
+    tickets1: int = 300,
+    tickets2: int = 200,
+    gamemode: str = "gpm_cq",
+    map_name: str = "test_map",
 ) -> ServerDetails:
     return ServerDetails(
         version=1,
@@ -58,7 +61,7 @@ def server_details(
         max_players=100,
         round_length=14400,
         briefing_time=0,
-        map=MapInfo(name="test_map", gamemode=gamemode, layer=64),
+        map=MapInfo(name=map_name, gamemode=gamemode, layer=64),
         blufor_team="blu",
         opfor_team="red",
         start_time=0,
@@ -363,10 +366,15 @@ class TestLedger:
 A, B, C = 3, 4, 5
 
 
-def play(*frames: list, tickets1: int = 300, gamemode: str = "gpm_cq") -> Ledger:
+def play(
+    *frames: list,
+    tickets1: int = 300,
+    gamemode: str = "gpm_cq",
+    map_name: str = "test_map",
+) -> Ledger:
     """Ledger of the setup step, then one frame per list of messages."""
     setup = [
-        server_details(tickets1=tickets1, gamemode=gamemode),
+        server_details(tickets1=tickets1, gamemode=gamemode, map_name=map_name),
         joins(A, "a"),
         joins(B, "b"),
         joins(C, "c"),
@@ -822,3 +830,11 @@ class TestBleed:
             *ALL_BUT_MAIN, TEN_MINUTES, [TicketsTeam1(tickets=268), downed(A)]
         )
         assert causes(result)[1:] == [("Bleed", 7, -1, 269), ("Down", 7, -1, 268)]
+
+    def test_old_bleed_system_layers_bleed_from_round_start(self):
+        result = play(
+            *ALL_BUT_MAIN,
+            [kill(A), TicketsTeam1(tickets=267), downed(A)],
+            map_name="fields_of_kassel",
+        )
+        assert causes(result)[1][0] == "Bleed"
