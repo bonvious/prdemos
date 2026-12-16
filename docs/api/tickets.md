@@ -20,8 +20,8 @@ for entry in tickets.ledger("tracker.PRdemo").entries:
                 len(v.occupants),
                 "inside",
             )
-        case tickets.FlagLoss(flag=f, capturing_team=t):
-            print(entry.time, "flag", f, "taken by team", t)
+        case tickets.FlagLoss(flag=f, capturing_team=t, cappers=c):
+            print(entry.time, "flag", f, "taken by team", t, [p.nick for p in c])
         case tickets.Unexplained(candidates=c):
             print(entry.time, "team", entry.team, entry.delta, [p.nick for p in c])
 ```
@@ -41,7 +41,7 @@ A loss (`Down`, `Death`, `VehicleLoss`, `FlagLoss`) has its own `frame` and `tim
 | `Down` | `victim`, `attacker`, `weapon`, `revivable` | a soldier going down. `attacker` and `weapon` come from the `Kill`, `None` without one. `weapon` is also `None` when the tracker wrote `'?'` (the game gave no weapon). `revivable` is False when killed outright |
 | `Death` | `victim`, `downer`, `disconnected` | a soldier gone for good. `downer` is the attacker of their `Down`, if known. A leaver has `disconnected=True` and the victim as of the frame before leaving |
 | `VehicleLoss` | `vehicle`, `attacker` | a vehicle of the team destroyed. `vehicle` is a `VehicleSnapshot` as of the loss: `name`, `type`, `team`, `occupants` (who was inside, each with their seat) and `last_driver` (the last player in seat 0, inside or not). `attacker` is who the game credits, `None` when it gave no one |
-| `FlagLoss` | `flag`, `capturing_team` | a flag the team held, captured by the enemy after neutralizing it. `flag` is the map's `ControlPointID` (`GameState.flag(id)` has its position). Charged the game mode's cost, 30 on AAS and 10 on skirmish; bleed folded into the message is split off as drift. A map can override a flag's cost, which the demo does not carry. No cappers are named |
+| `FlagLoss` | `flag`, `capturing_team`, `cappers` | a flag the team held, captured by the enemy after neutralizing it. `flag` is the map's `ControlPointID` (`GameState.flag(id)` has its position). Charged the game mode's cost, 30 on AAS and 10 on skirmish; bleed folded into the message is split off as drift. A map can override a flag's cost, which the demo does not carry. `cappers` are the capturing team's players the game paid capture score in that frame, those in the flag's trigger; see Cappers |
 | `Bleed` | - | drift on top of a traced ticket of a team that bleeds, see Bleed below |
 | `Unexplained` | `candidates` | a change no cause was traced to, with the players it may be |
 
@@ -71,6 +71,10 @@ Missed bleed shows as `Unexplained`:
 - An uncapturable flag bigger than the mains, as on the Falklands, is taken for a flag the team holds, so that team's bleed is never seen.
 - Layers whose area values do not follow the last flag (Omaha Beach's large layer).
 - Bleed while a flag the enemy never held is neutral, or that stops before the team's next ticket.
+
+## Cappers
+
+The game pays 50 teamwork score to each of the capturing team's players in the flag's trigger, at the capture and at the neutralize before it. The tracker writes no list of them, but it writes teamwork score in the capture's frame, so `FlagLoss.cappers` are the capturing team's players whose teamwork score rose by 50 or more in that frame. Squad leader and commander bonuses only add to a capper's 50. When the team captures or neutralizes several flags in one frame, each capper goes to the nearest of them; that came up once in 8 pub rounds. Rare misses: a squad leader just outside the trigger with 5 or more of their squad capping earns 60 or more in bonuses and reads as a capper, as does a player paid 50 for something else in that frame; a server that scores no teamwork gives no cappers. A player who joined in the capture's frame is left out.
 
 ## Uncharged losses
 

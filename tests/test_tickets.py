@@ -207,6 +207,7 @@ class TestSnapshot:
             teamwork_score=7,
             kills=5,
             deaths=2,
+            position=Position(1, 2, 3),
         )
         live = {f.name for f in fields(Player) if f.init}
         same = live - {"vehicle", "seat_number", "seat_name"}
@@ -426,6 +427,25 @@ def rows(entries: tuple[Entry, ...]) -> list[tuple]:
             case Unexplained(candidates=c):
                 out.append((*head, tuple(p.nick for p in c)))
     return out
+
+
+D = 6  # "d", for a test that needs a second player on team 2
+
+
+def on_team(slot: int, team: int) -> PlayerUpdate:
+    record = PlayerUpdateRecord(id=slot, team=team, is_alive=True, health=100)
+    return PlayerUpdate(players=[record])
+
+
+def scored(slot: int, teamwork: int, at: Position | None = None) -> PlayerUpdate:
+    """The player's teamwork score is now `teamwork`, standing `at`."""
+    record = PlayerUpdateRecord(id=slot, teamwork_score=teamwork, position=at)
+    return PlayerUpdate(players=[record])
+
+
+def cappers(loss: object) -> list[str]:
+    assert isinstance(loss, FlagLoss)
+    return [p.nick for p in loss.cappers]
 
 
 def who(loss: Down | Death | VehicleLoss | FlagLoss) -> str:
@@ -738,6 +758,45 @@ class TestFlagTickets:
         assert [(who(u.loss), u.loss.frame) for u in result.uncharged] == [
             ("flag 1", 6)
         ]
+
+    def test_the_cappers_are_the_capturing_team_paid_capture_score(self):
+        # b is paid 50 plus a squad leader bonus. d, b's squad leader outside
+        # the flag, gets the bonus only; a, on the team that lost the flag,
+        # earns 50 too. Score paid a frame early does not count.
+        result = play(
+            [FLAGS, joins(D, "d"), on_team(D, 2)],
+            [FlagUpdate(id=1, new_owner=0), scored(B, 50)],
+            [
+                TicketsTeam1(tickets=270),
+                FlagUpdate(id=1, new_owner=2),
+                scored(B, 112),
+                scored(D, 12),
+                scored(A, 50),
+            ],
+        )
+        assert cappers(result.entries[0].cause) == ["b"]
+
+    def test_cappers_of_flags_taken_in_one_frame_go_to_the_nearest(self):
+        # b and d of team 2 are paid in the frame team 2 captures flag 1 and
+        # neutralizes flag 2, each standing at one of them.
+        far_apart = FlagList(
+            flags=[
+                FlagListRecord(id=1, owner=1, position=Position(0, 0, 0), radius=50),
+                FlagListRecord(id=2, owner=1, position=Position(900, 0, 0), radius=50),
+            ]
+        )
+        result = play(
+            [far_apart, joins(D, "d"), on_team(D, 2)],
+            [FlagUpdate(id=1, new_owner=0)],
+            [
+                TicketsTeam1(tickets=270),
+                FlagUpdate(id=1, new_owner=2),
+                FlagUpdate(id=2, new_owner=0),
+                scored(B, 50, at=Position(10, 0, 0)),
+                scored(D, 50, at=Position(880, 0, 0)),
+            ],
+        )
+        assert cappers(result.entries[0].cause) == ["b"]
 
 
 # Mains 1 and 2, then flag 3 held by team 1 and flag 4 neutral

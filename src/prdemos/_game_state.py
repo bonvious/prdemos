@@ -112,6 +112,9 @@ class Player(_Named):
     teamwork_score: int = 0
     kills: int = 0
     deaths: int = 0  # skips teamkill victims, unlike tickets
+    # The vehicle's, when in one (realitytracker.py:521); written only when
+    # it moves, so up to an update old
+    position: Position | None = None
     # The last snapshot, until a field changes
     _snapshot: PlayerSnapshot | None = field(default=None, init=False, repr=False)
 
@@ -138,6 +141,7 @@ class Player(_Named):
                 teamwork_score=self.teamwork_score,
                 kills=self.kills,
                 deaths=self.deaths,
+                position=self.position,
             )
         return self._snapshot
 
@@ -172,6 +176,7 @@ class PlayerSnapshot(_Named):
     teamwork_score: int = 0
     kills: int = 0
     deaths: int = 0
+    position: Position | None = None
 
 
 _UNSET = object()  # no value yet: a field set for the first time
@@ -472,7 +477,7 @@ def _leave(p: Player) -> None:
 def _update(p: Player, r: PlayerUpdateRecord) -> None:
     """Apply the fields an update carries; None means unchanged.
 
-    Most records carry only fields the player doesn't hold (position, ping).
+    Most records carry only the position, or fields the player doesn't hold (ping).
     Status comes from the alive flag and health together, so it is worked
     out before health changes. The vehicle is `GameState._seat`'s: it needs
     the vehicles.
@@ -496,6 +501,8 @@ def _update(p: Player, r: PlayerUpdateRecord) -> None:
         p.kills = r.kills
     if r.deaths is not None:
         p.deaths = r.deaths
+    if r.position is not None:
+        p.position = r.position
 
 
 def _status(*, up: bool, health: int) -> Status:

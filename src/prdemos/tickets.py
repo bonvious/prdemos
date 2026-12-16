@@ -13,12 +13,19 @@ vehicle loss or the flag capture that cost it. Area attacks come later and
 stay `Unexplained` until then.
 """
 
+import math
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from itertools import chain
 from pathlib import Path
 
-from prdemos._game_state import GameState, PlayerSnapshot, Status, VehicleSnapshot
+from prdemos._game_state import (
+    Flag,
+    GameState,
+    PlayerSnapshot,
+    Status,
+    VehicleSnapshot,
+)
 from prdemos._messages import (
     FlagList,
     FlagListRecord,
@@ -52,6 +59,9 @@ UNKNOWN_WEAPON = "?"  # what the tracker writes for a Kill with no weapon
 # skirmish overrides (gamemodes/skirmish.py:45)
 _FLAG_COSTS = {"gpm_skirmish": -10}
 _FLAG_COST = -30
+# Teamwork score the game pays each player in a flag's trigger when the team
+# captures or neutralizes it (`SCORE_CAPTURE`, `SCORE_NEUTRALIZE`)
+_CAPTURE_SCORE = 50
 # No bleed for the first 10 minutes of a round (`BLEED_ROUNDSTART_DELAY`)
 BLEED_DELAY_SECONDS = 600
 # AAS layers on the old bleed system, which bleeds from round start: their
@@ -132,12 +142,24 @@ class FlagLoss:
     Charged the game mode's cost: 30 on AAS, 10 on skirmish. A map can
     override a flag's cost, which the demo does not carry; such maps are not
     supported.
+
+    The cappers are whom the game paid capture score in the capture's frame:
+    the capturing team's players in the flag's trigger (`onCPCaptured`,
+    realityscoring.py:544). The tracker writes no capture list, but it
+    writes teamwork score, so a jump of 50 or more names a capper; squad
+    leader and commander bonuses only add to it. When the team takes several
+    flags in one frame, each capper goes to the nearest. Misses, all rare:
+    a squad leader outside the trigger whose 5 nearby squad mates capped
+    gets 60 in bonuses and reads as a capper; so does a player paid 50 for
+    something else in that frame; and a server that scores no teamwork
+    gives no cappers.
     """
 
     frame: int  # the capture's FlagUpdate message's
     time: float  # seconds since the first message of the demo, staging included
     flag: int  # the map's ControlPointID; `GameState.flag(id)` has where it is
     capturing_team: int
+    cappers: tuple[PlayerSnapshot, ...]  # as of the capture
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -339,6 +361,7 @@ class _TicketTracer:
         kills: dict[str, Kill] = {}
         previous: Message | None = None
         vehicle: VehicleLoss | None = None  # the loss right before, still unpaired
+        takes = self._flag_takes(messages)
         for message in messages:
             if vehicle is not None and not (
                 isinstance(message, Tickets) and message.team == vehicle.vehicle.team
@@ -351,7 +374,7 @@ class _TicketTracer:
                 case FlagList(flags=flags):
                     self._mains = _mains(flags)
                 case FlagUpdate():
-                    self._pair_flag(self._flag_loss(message), previous, tickets)
+                    self._pair_flag(self._flag_loss(message, takes), previous, tickets)
                 case Kill(victim=slot):
                     victim = self._state.player(slot)
                     if victim is not None:
@@ -382,7 +405,28 @@ class _TicketTracer:
             self._unpaired.append(vehicle)
         return tickets, kills
 
-    def _flag_loss(self, message: FlagUpdate) -> FlagLoss | None:
+    def _flag_takes(self, messages: tuple[Message, ...]) -> list[tuple[Flag, int]]:
+        """The frame's captures and neutralizes, each with the team that made it.
+
+        Both pay the players in the trigger the same score, so a capper's
+        flag is known only once all of the frame's are. A neutralize is made
+        by the team that did not hold the flag.
+        """
+        takes = []
+        for message in messages:
+            if isinstance(message, FlagUpdate):
+                f = self._state.flag(message.id)
+                if f is None:
+                    continue
+                if message.new_owner:
+                    takes.append((f, message.new_owner))
+                elif f.last_owner:
+                    takes.append((f, 3 - f.last_owner))
+        return takes
+
+    def _flag_loss(
+        self, message: FlagUpdate, takes: list[tuple[Flag, int]]
+    ) -> FlagLoss | None:
         """The loss a capture makes, if the game charges for it.
 
         The game charges the team that held the flag before it went neutral,
@@ -400,7 +444,35 @@ class _TicketTracer:
             time=self._state.time,
             flag=f.id,
             capturing_team=message.new_owner,
+            cappers=self._cappers(f, message.new_owner, takes),
         )
+
+    def _cappers(
+        self, flag: Flag, team: int, takes: list[tuple[Flag, int]]
+    ) -> tuple[PlayerSnapshot, ...]:
+        """The team's players paid capture score this frame, nearest to `flag`.
+
+        The score is written in the capture's frame. A player who joined
+        this frame has no score to compare and is left out.
+        """
+        rivals = [f for f, t in takes if t == team]
+        cappers = []
+        for p in self._state.players:
+            before = self._last.get(p.nick)
+            if (
+                p.team != team
+                or before is None
+                or p.teamwork_score - before.teamwork_score < _CAPTURE_SCORE
+            ):
+                continue
+            if len(rivals) > 1:
+                if p.position is None:
+                    continue
+                where = p.position
+                if min(rivals, key=lambda f: math.dist(where, f.position)) is not flag:
+                    continue
+            cappers.append(p.snapshot())
+        return tuple(cappers)
 
     def _pair_flag(
         self,
