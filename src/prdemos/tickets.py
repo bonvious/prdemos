@@ -25,6 +25,7 @@ from prdemos._game_state import (
     PlayerSnapshot,
     Status,
     VehicleSnapshot,
+    enemy_of,
 )
 from prdemos._messages import (
     FlagList,
@@ -424,7 +425,7 @@ class _TicketTracer:
                 if message.new_owner:
                     takes.append((f, message.new_owner))
                 elif f.last_owner:
-                    takes.append((f, 3 - f.last_owner))
+                    takes.append((f, enemy_of(f.last_owner)))
         return takes
 
     def _flag_loss(
@@ -725,7 +726,7 @@ class _TicketTracer:
             return False
         if self._state.bleeding_team is not None:
             return self._state.bleeding_team == team
-        enemy = 3 - team
+        enemy = enemy_of(team)
         flags = [f for f in self._state.flags if f.id not in self._mains]
         return bool(flags) and all(
             f.owner == enemy or (f.owner == 0 and f.last_owner == enemy) for f in flags

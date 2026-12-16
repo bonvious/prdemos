@@ -42,6 +42,11 @@ _WRECK_HEALTH = -1  # the tracker writes it for a vehicle that is a wreck
 _BLEED_AREA = 100
 
 
+def enemy_of(team: int) -> int:
+    """The other team: teams are 1 and 2."""
+    return 3 - team
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class VehicleSeat:
     """The vehicle a player is in, and their seat in it."""
@@ -506,7 +511,8 @@ class GameState:
             f.bleed_target_for = frozenset(
                 a for a in marked[f.id] if _take_bleeds_enemy(areas, f, a)
             )
-        self._bleeding_team = _bleeder(areas)
+        one, two = areas[1], areas[2]
+        self._bleeding_team = 1 if _bleeds(one, two) else 2 if _bleeds(two, one) else 0
 
     def _seat(self, p: Player, seat: PlayerVehicle) -> None:
         """Move a player to the vehicle and seat an update writes, both sides."""
@@ -557,28 +563,24 @@ def _areas(flags: Iterable[Flag]) -> dict[int, int]:
     return areas
 
 
-def _bleeder(areas: dict[int, int]) -> int:
-    """The team the area sums make bleed, 0 for none; only one can."""
-    for team, enemy in ((1, 2), (2, 1)):
-        if areas[enemy] >= _BLEED_AREA and areas[enemy] > areas[team]:
-            return team
-    return 0
+def _bleeds(own: int, theirs: int) -> bool:
+    """Whether a team bleeds, from its area sum and the enemy's."""
+    return theirs >= _BLEED_AREA and theirs > own
 
 
 def _take_bleeds_enemy(areas: dict[int, int], flag: Flag, attacker: int) -> bool:
     """Whether `attacker` taking `flag` would make the other team bleed.
 
     `areas` are the sums as the flags stand. As `isBleedFlag`
-    (`realityflags.py:105`): the flag leaves its owner's sum, if any, and
-    joins the attacker's.
+    (`realityflags.py:105`): the flag joins the attacker's sum and leaves
+    the enemy's if the enemy holds it.
     """
     if flag.config is None:
         return False
-    after = dict(areas)
-    if flag.owner:
-        after[flag.owner] -= flag.config.area[flag.owner - 1]
-    after[attacker] += flag.config.area[attacker - 1]
-    return _bleeder(after) == 3 - attacker
+    enemy = enemy_of(attacker)
+    own = areas[attacker] + flag.config.area[attacker - 1]
+    theirs = areas[enemy] - (flag.config.area[enemy - 1] if flag.owner == enemy else 0)
+    return _bleeds(theirs, own)
 
 
 def _leave(p: Player) -> None:
