@@ -1,6 +1,6 @@
 # Plan: flag table, active flags, area-sum bleed
 
-Status (2026-12-16): steps 1-3 built and step 3 reworked to per-flag markers, on branch `flag-table` in its own worktree; checks and 146 tests pass; step 4 next. Picks up the backlog item "Flag table from map configs".
+Status (2026-12-16): all five steps built on branch `flag-table` in its own worktree; checks and 151 tests pass; waiting for the user's review and merge into `master`. Leftovers are in `issues/backlog.md`: per-flag capture costs, and a known/unknown layer reason on the round.
 
 ## Why
 
@@ -26,6 +26,7 @@ Demo flag lists against the current install's configs, as one route pick plus gr
 
 - Step 2 (`_flag_table.py`, `mismatch`): the 54 bank demos and the 200 latest pub AAS demos. All 200 pub rounds are known. Of the bank, 28 are known, 22 are on layers not in the table (custom, event and removed maps) and 4 do not fit: Vung Ro 64 twice (2023, flag 4 moved 102 m), Hades Peak 64 (2024, flag 202 moved 11 m) and Kafar Halab 16 (2024, group 5 kept both flags). Known flags lie at most 1.6 m from their config position, as whole-metre demo positions allow; the tolerance is 2 m.
 - Step 3 (`Flag.attackers`; the same counts before the rework, as `GameState.active_flags`): in the 228 known rounds, 1,568 of 1,615 captures and neutralizes were of a flag the acting team attacked at the time. The other 47 were of a flag that team attacked earlier, since its last change: a take under way finishes when its flag loses the marker, because `updateCapture` checks only a flag at rest (`realityflags.py:238`). None was of a flag never attacked.
+- Step 4 (`GameState.bleeding_team` in the ledger): the 54 bank and 200 latest pub AAS demos, before and after. Only one demo changed: The Falklands 64 (2026-11-13), 46 Unexplained entries (133 tickets) became Bleed. That is the case the radius mains missed: an uncapturable flag bigger than the mains was taken for a flag. Every other demo is identical, so on these rounds the area rule and the last-flag rule agree, and reading an unset area value as 0 changes nothing. Totals: Bleed 1,593 to 1,635 entries (-8,352 to -8,463 tickets), Unexplained 1,331 to 1,285 (-1,503 to -1,370 tickets).
 
 ## Steps
 
@@ -48,8 +49,17 @@ Players call a flag active when it has a marker: attack (red, or the revealed va
 - `GameState.active_flags(team)` is replaced by `Flag.attackers`: the teams with an attack marker on the flag, a set, so a neutral flag both teams can take has both. None on an unknown layer.
 - Stored, not computed per call: set on `FlagList` and after each `FlagUpdate`, as the game recomputes only on capture and neutralize. Cost today is microseconds per call, so this is for meaning (it changes with the flag), not speed.
 - `Flag.defender` is derived: the owner when attacked, None for a neutral flag. Active is any attacker. One team's attack flags are a filter over `state.flags`.
-- The revealed (bleed) variant comes with step 4: `isBleedFlag` (`realityflags.py:105`) needs area values.
+- The revealed (bleed) variant came with step 4 as `Flag.bleed_flag_for` (named after the game's `isBleedFlag`; "revealed" is a marker name shared with insurgency caches, decided 2026-12-16): the attackers whose take would make the other team bleed (`isBleedFlag`, `realityflags.py:105`).
 - Why per flag: the game's markers sit on flags, and the time-on-objective analysis asks per flag (is the flag near this player live, does the player attack or defend it).
+
+## Step 4 as built (2026-12-16)
+
+- `GameState.bleeding_team`: the team the flags make bleed, 0 for none, None on an unknown layer or before the flags are listed. Set with the markers, on listing and after each owner change, as the game reruns `updateTicketLoss` on every capture and neutralize. The 15 s bleed timer only re-applies the same rule, so ownership alone decides it.
+- Area values are per team (`areaValueTeam1`, `areaValueTeam2`): a flag counts for its owner with the owner's value. Stock layers encode the last-flag rule in them: the last flag before a main is worth 1000 to the enemy alone (Beirut), while layers like Fallujah West give every flag 35 to either team, so three held flags make the enemy bleed. Mains are worth 0 everywhere, so a known layer needs no mains for bleed.
+- The round-start delay and the old bleed system stay in the ledger: the game sets the bleeding team during the first 10 minutes too, with a multiplier of 0, and the state does not know the round's start.
+- `Ledger` uses `bleeding_team` on a known layer and the last-flag rule with radius mains on an unknown one.
+- Not modeled: a flag being drained back, which the game leaves out of both sums while its `takeOverChangePerSecond` is negative (`realityflags.py:138`), so a team retaking its bleed flag stops bleeding before the flag falls; the demo does not show the drain. (Claude first wrote this as a config value no stock layer sets; it is the game's live capture rate.) Also the end loss of a team with no flag and no soldier alive, as when a capturable main falls. Kunar Province 16, the one layer whose config sets no area values, never bleeds by the rule; an area value the config leaves unset is read as 0, the engine default as far as the demos show (see Checked).
+- Tests: `TestBleed` in `tests/test_game_state.py` (the 100 floor, larger than own, the 1000 last flag, bleed flags, unknown layer) and one ledger test where the area rule overrules the last-flag rule.
 
 ## Done along the way
 
@@ -60,7 +70,7 @@ Players call a flag active when it has a marker: attack (red, or the revealed va
 ## Decisions to make
 
 - API for active flags: decided 2026-12-16, per flag: `Flag.attackers` and `Flag.defender` (see Step 3 rework).
-- How an unknown layer shows: built as None (`Flag.config` and `Flag.attackers`); a known/unknown flag on the round is still open.
+- How an unknown layer shows: built as None (`Flag.config` and `Flag.attackers`); a known/unknown reason on the round is left to `issues/backlog.md`.
 - Old demos: decided 2026-12-16, an unknown layer falls back to the last-flag rule; no table per game version.
 - Where the stock list comes from: decided 2026-12-16, the script fetches the gallery's level list on each run.
 - Bleed amount: the rule also gives the rate (`getDefaultTicketLossPerMin`, area overweight, multiplier). Out of scope unless the ledger needs bleed amounts.

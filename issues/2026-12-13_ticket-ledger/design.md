@@ -42,9 +42,10 @@ Decided 2026-12-15 in `issues/2026-12-14_grill_ledger-mechanism.md`, with the al
 
 - Bleed is applied by the engine and writes no message. It folds into the next `Tickets` delta of the team (`docs/tickets.md`, Ticket bleed).
 - A residual on top of an explained message becomes a `Bleed` entry only while the team bleeds, otherwise `Unexplained`. A message with no evidence stays whole as `Unexplained`, drift included: it has a cause of its own, and its size is not in the demo.
-- The game's rule needs `areaValue`, which the demo does not carry, so the ledger judges bleed from ownership at each `Tickets` message of the team: from 10 minutes into the round (`briefing_time` + 600 s into the demo), a team bleeds when every flag but its mains is the enemy's. AAS flags fall in route order, so the enemy then holds the team's last flag. A neutral flag the enemy held before counts as the enemy's. Layers on the game's old bleed system bleed from round start; the demo does not show it, so they are a list in the code.
-- Mains are uncapturable in the config, which the demo does not carry either. They are taken as each team's flags at round start with the smallest radius, ties included (several on Beirut, Adak, Vadso City, Belyaevo Alternative).
-- Misses show as `Unexplained`, never as a false `Bleed` (`docs/api/tickets.md`, Bleed). A flag table from the map configs would fix most; it is in `issues/backlog.md`.
+- Who bleeds is judged at each `Tickets` message of the team, from 10 minutes into the round (`briefing_time` + 600 s into the demo). Layers on the game's old bleed system bleed from round start; the demo does not show it, so they are a list in the code.
+- On a known layer the game's own area rule decides, from `GameState.bleeding_team` and the flag table shipped with the library (decided 2026-12-16, `issues/2026-12-16_plan_flag-table.md`). It needs no mains: they are worth 0.
+- On an unknown layer (custom maps, older layouts) the fallback is the last-flag rule: a team bleeds when every flag but its mains is the enemy's. AAS flags fall in route order, so the enemy then holds the team's last flag. A neutral flag the enemy held before counts as the enemy's. Mains are taken as each team's flags at round start with the smallest radius, ties included (several on Beirut, Adak, Vadso City, Belyaevo Alternative).
+- Misses show as `Unexplained`, never as a false `Bleed` (`docs/api/tickets.md`, Bleed).
 
 ## Entries
 

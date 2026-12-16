@@ -710,16 +710,21 @@ class _TicketTracer:
                 return self._flag_cost
 
     def _bleeding(self, team: int) -> bool:
-        """Whether the enemy holds every flag but the team's mains.
+        """Whether the team bleeds: by the game's area rule on a known layer.
 
-        AAS flags fall in route order, so by then the enemy holds the team's
-        last flag, the one that makes it bleed. A neutral flag the enemy held
-        before counts as the enemy's: the team neutralized it back, so the
-        enemy's route has passed it. A neutral flag the enemy never held, or
-        one the team holds again, means no bleed.
+        `GameState.bleeding_team` has the rule. On an unknown layer (a
+        custom map or an old layout) the fallback is the last-flag rule: the
+        enemy holds every flag but the team's mains. AAS flags fall in route
+        order, so by then the enemy holds the team's last flag, the one that
+        makes it bleed. A neutral flag the enemy held before counts as the
+        enemy's: the team neutralized it back, so the enemy's route has
+        passed it. A neutral flag the enemy never held, or one the team holds
+        again, means no bleed.
         """
         if self._state.time < self._bleed_allowed_from:
             return False
+        if self._state.bleeding_team is not None:
+            return self._state.bleeding_team == team
         enemy = 3 - team
         flags = [f for f in self._state.flags if f.id not in self._mains]
         return bool(flags) and all(
@@ -752,9 +757,11 @@ def _distinct(players: Iterable[PlayerSnapshot]) -> tuple[PlayerSnapshot, ...]:
 def _mains(flags: Iterable[FlagListRecord]) -> frozenset[int]:
     """Each team's mains: its flags at round start with the smallest radius.
 
-    A heuristic: a main is a flag its config makes uncapturable
-    (`unableToChangeTeam`), which the demo does not carry. Its radius is
-    usually unset, which the tracker writes as 1, but some are 0, 10 or 100.
+    For the last-flag rule on an unknown layer only; on a known layer the
+    area rule needs no mains. A heuristic: a main is a flag its config makes
+    uncapturable (`unableToChangeTeam`), which the demo does not carry. Its
+    radius is usually unset, which the tracker writes as 1, but some are 0,
+    10 or 100.
     Ties are all mains: Beirut's Russians have two, Belyaevo's Alternative
     layer three a side. An uncapturable flag bigger than the mains, as on the
     Falklands, is taken for a flag, so that team's bleed is missed.

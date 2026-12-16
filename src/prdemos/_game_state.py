@@ -38,6 +38,8 @@ from prdemos._vehicles import VehicleType, vehicle_type
 
 _DOWN_HEALTH = -2  # the tracker writes it for a man down (damage outside 0-100)
 _WRECK_HEALTH = -1  # the tracker writes it for a vehicle that is a wreck
+# The area sum a team needs to make the enemy bleed (`calcTicketLossForTeam`)
+_BLEED_AREA = 100
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -282,6 +284,11 @@ class Flag:
     # both can take. None when the layer is unknown. See `GameState`,
     # Markers
     attackers: frozenset[int] | None = None
+    # The attackers it is a bleed flag for: their take would make the other
+    # team bleed (`isBleedFlag`, realityflags.py:105). The game shows it with
+    # the markers it calls revealed, a name shared with insurgency caches.
+    # None when the layer is unknown
+    bleed_flag_for: frozenset[int] | None = None
 
     @property
     def defender(self) -> int | None:
@@ -314,6 +321,19 @@ class GameState:
     recaps the group behind it: the game checks only a flag at rest
     (`updateCapture`, `realityflags.py:238`), and the demo does not show how
     far a flag has moved.
+
+    Bleed: on a known AAS layer, `bleeding_team` follows `updateTicketLoss`
+    (`realityflags.py:132`) and `calcTicketLossForTeam`
+    (`realitygamemode.py:160`). Each team sums the `areaValue` its config
+    gives it over the flags it holds; a team bleeds when the enemy's sum is
+    at least 100 and larger than its own. A flag's area values are per team,
+    so the last flag before a main is often worth 1000 to the enemy alone:
+    taking it makes the team bleed at once. Mains are worth 0. Not modeled:
+    a flag being drained back leaves both sums (its `takeOverChangePerSecond`
+    is negative, `realityflags.py:138`), so the game stops the bleed before
+    the flag falls, and the demo does not show the drain; and the end loss
+    of a team with no flag and no soldier alive, as when a capturable main
+    falls.
     """
 
     def __init__(self, messages: Iterable[Message]) -> None:
@@ -329,6 +349,7 @@ class GameState:
         # The flags' configs by id; None until listed or when unknown
         self._layer: dict[int, ConfigFlag] | None = None
         self._players_updated = False  # this frame's PlayerUpdate has come
+        self._bleeding_team: int | None = None  # see `bleeding_team`
 
     @property
     def players(self) -> tuple[Player, ...]:
@@ -368,6 +389,17 @@ class GameState:
     def flag(self, id: int) -> Flag | None:  # noqa: A002 - matches the message field name
         """The flag with this id; None if not listed."""
         return self._flags.get(id)
+
+    @property
+    def bleeding_team(self) -> int | None:
+        """The team the flags make bleed now, 0 for none; None when unknown.
+
+        Unknown before the flags are listed and on an unknown layer. The game
+        takes no bleed tickets in the round's first 10 minutes, except on
+        old bleed system layers; that is the ledger's, as the state does not
+        know the round's start. See the class docstring, Bleed.
+        """
+        return self._bleeding_team
 
     def advance(self) -> Iterator[tuple[Message, ...]]:
         """Yield each step's messages, the closing Ticks excluded.
@@ -463,7 +495,7 @@ class GameState:
             )
             for r in records
         }
-        self._mark_attackers()
+        self._update_objectives()
 
     def _change_owner(self, fid: int, owner: int) -> None:
         f = self._flags.get(fid)
@@ -473,19 +505,23 @@ class GameState:
         if owner == 0:
             f.last_owner = f.owner
         f.owner = owner
-        self._mark_attackers()
+        self._update_objectives()
 
-    def _mark_attackers(self) -> None:
-        """Set each flag's attackers; see the class docstring, Markers."""
+    def _update_objectives(self) -> None:
+        """Markers and bleed, as the game sets them on a capture or neutralize.
+
+        See the class docstring, Markers and Bleed.
+        """
         if self._layer is None:
             return
+        flags = list(self._flags.values())
         groups: dict[int, list[Flag]] = defaultdict(list)
-        for f in self._flags.values():
+        for f in flags:
             config = self._layer[f.id]
             if not config.uncapturable:
                 groups[config.group].append(f)
         always = groups.pop(ALWAYS_CAPTURABLE, [])
-        marked: dict[int, set[int]] = {fid: set() for fid in self._flags}
+        marked: dict[int, set[int]] = {f.id: set() for f in flags}
         if groups:  # without groups the game marks none, group 99 included
             for team in (1, 2):
                 group = _attack_group(groups, team)
@@ -493,8 +529,12 @@ class GameState:
                 for f in (*targets, *always):
                     if f.owner != team:
                         marked[f.id].add(team)
-        for f in self._flags.values():
+        for f in flags:
             f.attackers = frozenset(marked[f.id])
+            f.bleed_flag_for = frozenset(
+                a for a in marked[f.id] if _takes_bleed(flags, f, a)
+            )
+        self._bleeding_team = _bleeder(_areas(flags))
 
     def _seat(self, p: Player, seat: PlayerVehicle) -> None:
         """Move a player to the vehicle and seat an update writes, both sides."""
@@ -534,6 +574,38 @@ def _attack_group(groups: dict[int, list[Flag]], team: int) -> int | None:
     """The first group along `team`'s way it does not hold whole, if any."""
     order = sorted(groups, reverse=team == 2)  # noqa: PLR2004 - team 2 walks down
     return next((g for g in order if any(f.owner != team for f in groups[g])), None)
+
+
+def _areas(flags: Iterable[Flag]) -> dict[int, int]:
+    """Each team's summed area value over the flags it holds."""
+    areas = {1: 0, 2: 0}
+    for f in flags:
+        if f.owner and f.config:
+            areas[f.owner] += f.config.area[f.owner - 1]
+    return areas
+
+
+def _bleeder(areas: dict[int, int]) -> int:
+    """The team the area sums make bleed, 0 for none.
+
+    Only one team can: the enemy's sum must be larger than its own.
+    """
+    for team, enemy in ((1, 2), (2, 1)):
+        if areas[enemy] >= _BLEED_AREA and areas[enemy] > areas[team]:
+            return team
+    return 0
+
+
+def _takes_bleed(flags: list[Flag], flag: Flag, attacker: int) -> bool:
+    """Whether `attacker` taking `flag` would make the other team bleed.
+
+    As `isBleedFlag` (`realityflags.py:105`): the flag counts for the
+    attacker, whoever holds it now, and the other flags as they stand.
+    """
+    areas = _areas(f for f in flags if f is not flag)
+    if flag.config:
+        areas[attacker] += flag.config.area[attacker - 1]
+    return _bleeder(areas) == 3 - attacker
 
 
 def _leave(p: Player) -> None:

@@ -274,14 +274,15 @@ class TestFlags:
 
 
 # Mains 1 (team 1) and 2 (team 2); groups 2, 3 (two flags), 4; flag 99
-# always capturable
+# always capturable. The last flag before each main is worth 1000 to the
+# enemy, those of group 3 50 to either team
 AAS: Layer = {
     1: ConfigFlag((0.4, 0, 0), group=1, uncapturable=True),
     2: ConfigFlag((100.4, 0, 0), group=5, uncapturable=True),
-    10: ConfigFlag((10.4, 0, 0), group=2),
-    11: ConfigFlag((20.4, 0, 0), group=3),
-    12: ConfigFlag((30.4, 0, 0), group=3),
-    13: ConfigFlag((40.4, 0, 0), group=4),
+    10: ConfigFlag((10.4, 0, 0), area=(0, 1000), group=2),
+    11: ConfigFlag((20.4, 0, 0), area=(50, 50), group=3),
+    12: ConfigFlag((30.4, 0, 0), area=(50, 50), group=3),
+    13: ConfigFlag((40.4, 0, 0), area=(1000, 0), group=4),
     99: ConfigFlag((50.4, 0, 0), group=99),
 }
 START = {1: 1, 2: 2, 10: 1, 11: 0, 12: 0, 13: 2, 99: 0}
@@ -339,3 +340,30 @@ class TestMarkers:
     def test_an_unknown_layer_has_no_markers(self) -> None:
         state = round_on("custom_map")
         assert all(f.attackers is None and f.defender is None for f in state.flags)
+
+
+@pytest.mark.usefixtures("aas_table")
+class TestBleed:
+    def test_a_team_bleeds_when_the_enemy_area_is_100_and_larger(self) -> None:
+        assert round_on("aas").bleeding_team == 0
+        assert round_on("aas", (11, 1)).bleeding_team == 0  # 50 is too little
+        assert round_on("aas", (11, 1), (12, 2)).bleeding_team == 0  # 50 to 50
+        assert round_on("aas", (11, 1), (12, 1)).bleeding_team == 2
+
+    def test_the_last_flag_before_a_main_makes_its_team_bleed(self) -> None:
+        state = round_on("aas", (11, 1), (12, 1), (10, 0), (10, 2))
+        assert state.bleeding_team == 1  # 1000 to 100
+
+    def test_a_bleed_flag_is_one_whose_take_makes_the_enemy_bleed(self) -> None:
+        state = round_on("aas", (11, 1))
+        # Team 1 taking 12 reaches 100; team 2 taking 11 or 12 reaches 50
+        assert attacked(state) == {11: {2}, 12: {1, 2}, 99: {1, 2}}
+        bleed_flags = {
+            f.id: set(f.bleed_flag_for) for f in state.flags if f.bleed_flag_for
+        }
+        assert bleed_flags == {12: {1}}
+
+    def test_an_unknown_layer_has_no_bleed_rule(self) -> None:
+        state = round_on("custom_map")
+        assert state.bleeding_team is None
+        assert all(f.bleed_flag_for is None for f in state.flags)

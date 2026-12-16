@@ -4,6 +4,7 @@ import pytest
 from streams import TANK, enters, gets_out, joins, server_details
 
 from prdemos import (
+    ConfigFlag,
     Status,
 )
 from prdemos._messages import (
@@ -632,3 +633,25 @@ class TestBleed:
             map_name="fields_of_kassel",
         )
         assert causes(result)[1][0] == "Bleed"
+
+    def test_on_a_known_layer_the_area_rule_decides(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The ALL_BUT_MAIN flags, worth 30 each to team 2: holding both is
+        # 60, short of the 100 that makes team 1 bleed
+        layer = {
+            1: ConfigFlag((0, 0, 0), uncapturable=True),
+            2: ConfigFlag((0, 0, 0), uncapturable=True),
+            3: ConfigFlag((0, 0, 0), area=(0, 30), group=2),
+            4: ConfigFlag((0, 0, 0), area=(0, 30), group=2),
+        }
+        monkeypatch.setattr(
+            "prdemos._flag_table._table", lambda: {"known/gpm_cq/64": layer}
+        )
+        result = play(
+            *ALL_BUT_MAIN,
+            TEN_MINUTES,
+            [kill(A), TicketsTeam1(tickets=267), downed(A)],
+            map_name="known",
+        )
+        assert causes(result)[1][0] == "Unexplained"
