@@ -1,6 +1,7 @@
 """PRdemos - Project Reality demo file parser and analyzer."""
 
 from prdemos import tickets
+from prdemos._flag_table import ConfigFlag
 from prdemos._game_state import (
     Flag,
     GameState,
@@ -72,6 +73,7 @@ __all__ = [
     "CacheReveal",
     "CacheRevealRecord",
     "Chat",
+    "ConfigFlag",
     "DodList",
     "DodListRecord",
     "DodPoint",

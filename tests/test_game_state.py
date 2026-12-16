@@ -1,0 +1,336 @@
+"""Tests for the game state walk, on synthetic streams."""
+
+from dataclasses import fields
+
+import pytest
+from streams import TANK, enters, gets_out, joins, server_details
+
+from prdemos import (
+    GameState,
+    Player,
+    PlayerSnapshot,
+    Status,
+    Vehicle,
+    VehicleSeat,
+)
+from prdemos._flag_table import ConfigFlag, Layer
+from prdemos._messages import (
+    FlagList,
+    FlagListRecord,
+    FlagUpdate,
+    Kill,
+    PlayerRemove,
+    PlayerUpdate,
+    PlayerUpdateRecord,
+    Position,
+    Ticks,
+    VehicleDestroyed,
+    VehicleUpdate,
+    VehicleUpdateRecord,
+)
+
+
+class TestAdvance:
+    def test_steps_split_at_ticks(self):
+        kill = Kill(attacker=1, victim=2, weapon="w")
+        details = server_details()
+        state = GameState([details, Ticks(ticks=8), kill, Ticks(ticks=7), kill])
+        seen = [(msgs, state.frame, state.time) for msgs in state.advance()]
+        assert seen == [
+            ((details,), 0, 0.0),
+            ((kill,), 1, pytest.approx(0.32)),
+            ((kill,), 2, pytest.approx(0.60)),
+        ]
+
+    def test_empty_steps_are_yielded(self):
+        state = GameState([Ticks(ticks=8), Ticks(ticks=8)])
+        assert [(m, state.frame) for m in state.advance()] == [
+            ((), 0),
+            ((), 1),
+            ((), 2),
+        ]
+
+
+def walk(messages: list) -> GameState:
+    state = GameState(messages)
+    for _ in state.advance():
+        pass
+    return state
+
+
+WOUNDED_IN_SQUAD = PlayerUpdateRecord(
+    id=3, team=1, squad=4, is_squad_leader=True, health=-2, kills=5, score=40
+)
+
+
+class TestPlayers:
+    def test_leaving_clears_soldier_and_squad(self):
+        state = walk(
+            [
+                joins(3, "a"),
+                PlayerUpdate(players=[WOUNDED_IN_SQUAD]),
+                PlayerRemove(id=3),
+            ]
+        )
+        assert state.players == ()
+        (a,) = state.everyone
+        s = a
+        assert (s.health, s.vehicle, s.squad, s.is_squad_leader) == (0, None, 0, False)
+        assert s.status is Status.DISCONNECTED
+        assert (s.team, s.kills, s.score) == (1, 5, 40)
+
+    def test_reconnect_brings_back_the_same_player_reset(self):
+        # The tracker diffs a reconnect's first update against its defaults,
+        # so health 0, squad 0 and 0 kills are not written here.
+        state = GameState(
+            [
+                joins(3, "a"),
+                PlayerUpdate(players=[WOUNDED_IN_SQUAD]),
+                PlayerRemove(id=3),
+                Ticks(ticks=1),
+                joins(7, "a"),
+                PlayerUpdate(players=[PlayerUpdateRecord(id=7, team=2)]),
+            ]
+        )
+        steps = state.advance()
+        next(steps)
+        (before,) = state.everyone
+        next(steps)
+        (after,) = state.players
+        assert after is before
+        s = after
+        assert (s.id, s.team, s.health, s.squad, s.kills) == (7, 2, 0, 0, 0)
+
+
+def status_after(*records: PlayerUpdateRecord) -> Status:
+    state = walk([joins(3, "a"), *(PlayerUpdate(players=[r]) for r in records)])
+    (a,) = state.players
+    return a.status
+
+
+class TestStatus:
+    def test_up_soldier_below_one_hp_stays_up(self):
+        # The tracker truncates health: a soldier up below 1 HP is written as 0.
+        assert (
+            status_after(
+                PlayerUpdateRecord(id=3, is_alive=True, health=100),
+                PlayerUpdateRecord(id=3, health=0),
+            )
+            is Status.UP
+        )
+
+    def test_down_then_dead_with_no_new_alive_flag(self):
+        # The flag is already False when down, so death writes health alone.
+        downed = (
+            PlayerUpdateRecord(id=3, is_alive=True, health=100),
+            PlayerUpdateRecord(id=3, is_alive=False, health=-2),
+        )
+        assert status_after(*downed) is Status.DOWN
+        assert status_after(*downed, PlayerUpdateRecord(id=3, health=0)) is Status.DEAD
+
+
+class TestNicks:
+    def test_prefix_change_on_reconnect_is_the_same_player(self):
+        state = walk([joins(3, "TAG nick"), PlayerRemove(id=3), joins(5, " nick")])
+        (p,) = state.everyone
+        assert state.players == (p,)
+        assert (p.nick, p.prefix, p.name) == ("nick", "", " nick")
+
+    def test_two_connected_players_with_one_nick_fail_loudly(self):
+        with pytest.raises(ValueError, match="same nick"):
+            walk([joins(3, "A nick"), joins(5, "B nick")])
+
+
+class TestSnapshot:
+    def test_snapshot_holds_every_field_of_the_player(self):
+        # The two classes list the fields apart, so they must not drift.
+        # Every field is off its default, so a field left out shows. The
+        # live vehicle and seat become one `VehicleSeat` in the snapshot.
+        a = Player(
+            id=3,
+            name="TAG a",
+            hash="h",
+            team=1,
+            squad=4,
+            is_squad_leader=True,
+            status=Status.DOWN,
+            health=-2,
+            vehicle=Vehicle(id=9, name="us_tnk_m1a2"),
+            seat_number=1,
+            seat_name="gunner",
+            score=40,
+            teamwork_score=7,
+            kills=5,
+            deaths=2,
+            position=Position(1, 2, 3),
+        )
+        live = {f.name for f in fields(Player) if f.init}
+        same = live - {"vehicle", "seat_number", "seat_name"}
+        assert same | {"vehicle"} == {f.name for f in fields(PlayerSnapshot)}
+        snap = a.snapshot()
+        assert {n: getattr(snap, n) for n in same} == {n: getattr(a, n) for n in same}
+        assert snap.vehicle == VehicleSeat(id=9, seat_number=1, seat_name="gunner")
+
+    def test_a_kept_snapshot_stays_true_to_its_moment(self):
+        a = Player(id=3, name=" a", hash=None, team=1)
+        before = a.snapshot()
+        assert a.snapshot() is before  # nothing changed: no new object
+        a.team = 2
+        assert (before.team, a.snapshot().team) == (1, 2)
+
+
+IN_TANK = [enters(3, 7, 0), enters(4, 7, 1)]  # a drives, b guns
+
+
+class TestVehicles:
+    def test_seats_link_both_sides(self):
+        state = walk([joins(3, "a"), joins(4, "b"), TANK, *IN_TANK])
+        a, b = state.players
+        (tank,) = state.vehicles
+        assert (tank.name, tank.occupants, a.vehicle, b.vehicle) == (
+            "us_tnk_m1a2",
+            (a, b),
+            tank,
+            tank,
+        )
+        assert a.snapshot().vehicle == VehicleSeat(
+            id=7, seat_number=0, seat_name="seat"
+        )
+
+    def test_getting_out_or_leaving_unseats_and_the_driver_is_kept(self):
+        state = walk(
+            [
+                joins(3, "a"),
+                joins(4, "b"),
+                TANK,
+                *IN_TANK,
+                gets_out(3),
+                PlayerRemove(id=4),
+            ]
+        )
+        a, b = state.everyone
+        (tank,) = state.vehicles
+        assert (tank.occupants, a.vehicle, b.vehicle) == ((), None, None)
+        assert tank.last_driver is a
+
+    def test_destroyed_keeps_who_was_inside_at_the_message(self):
+        # The frame's update unseats them after the event, as the tracker writes it
+        state = walk(
+            [
+                joins(3, "a"),
+                TANK,
+                VehicleUpdate(vehicles=[VehicleUpdateRecord(id=7, team=2)]),
+                enters(3, 7, 0, "driver"),
+                Ticks(ticks=1),
+                VehicleDestroyed(id=7, is_killer_known=False, killer=0),
+                gets_out(3),
+            ]
+        )
+        assert state.vehicles == ()
+        tank = state.vehicle(7)
+        assert tank is not None
+        assert tank.destroyed is not None
+        (inside,) = tank.destroyed.occupants
+        assert (inside.nick, inside.vehicle) == (
+            "a",
+            VehicleSeat(id=7, seat_number=0, seat_name="driver"),
+        )
+        assert (tank.destroyed.team, tank.occupants) == (2, ())
+
+    def test_a_seat_in_a_vehicle_never_added_fails_loudly(self):
+        with pytest.raises(ValueError, match="never added"):
+            walk([joins(3, "a"), enters(3, 7, 0)])
+
+
+class TestFlags:
+    def test_last_owner_is_who_held_it_before_it_went_neutral(self):
+        listed = FlagList(
+            flags=[
+                FlagListRecord(id=i, owner=o, position=Position(0, 0, 0), radius=50)
+                for i, o in ((1, 0), (2, 1))
+            ]
+        )
+        updates = [
+            FlagUpdate(id=1, new_owner=2),  # neutral at the start, taken
+            FlagUpdate(id=2, new_owner=0),  # team 1's, neutralized
+            FlagUpdate(id=2, new_owner=2),  # and taken: team 1 pays
+            FlagUpdate(id=1, new_owner=0),
+            FlagUpdate(id=1, new_owner=2),  # won back: no one pays
+        ]
+        state = GameState([listed, *(m for u in updates for m in (Ticks(ticks=8), u))])
+        seen = [[(f.owner, f.last_owner) for f in state.flags] for _ in state.advance()]
+        assert seen == [
+            [(0, None), (1, None)],
+            [(2, None), (1, None)],
+            [(2, None), (0, 1)],
+            [(2, None), (2, 1)],
+            [(0, 2), (2, 1)],
+            [(2, 2), (2, 1)],
+        ]
+
+    def test_a_flag_never_listed_fails_loudly(self):
+        with pytest.raises(ValueError, match="never listed"):
+            walk([FlagUpdate(id=1, new_owner=0)])
+
+
+# Mains 1 (team 1) and 2 (team 2); groups 2, 3 (two flags), 4; flag 99
+# always capturable
+AAS: Layer = {
+    1: ConfigFlag((0.4, 0, 0), group=1, uncapturable=True),
+    2: ConfigFlag((100.4, 0, 0), group=5, uncapturable=True),
+    10: ConfigFlag((10.4, 0, 0), group=2),
+    11: ConfigFlag((20.4, 0, 0), group=3),
+    12: ConfigFlag((30.4, 0, 0), group=3),
+    13: ConfigFlag((40.4, 0, 0), group=4),
+    99: ConfigFlag((50.4, 0, 0), group=99),
+}
+START = {1: 1, 2: 2, 10: 1, 11: 0, 12: 0, 13: 2, 99: 0}
+
+
+@pytest.fixture
+def aas_table(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("prdemos._flag_table._table", lambda: {"aas/gpm_cq/64": AAS})
+
+
+def round_on(map_name: str, *updates: tuple[int, int]) -> GameState:
+    listed = FlagList(
+        flags=[
+            FlagListRecord(
+                id=i,
+                owner=o,
+                position=Position(int(AAS[i].position[0]), 0, 0),
+                radius=50,
+            )
+            for i, o in START.items()
+        ]
+    )
+    updated = (FlagUpdate(id=i, new_owner=o) for i, o in updates)
+    return walk([server_details(map_name=map_name), listed, *updated])
+
+
+def active(state: GameState, team: int) -> list[int] | None:
+    flags = state.active_flags(team)
+    return None if flags is None else sorted(f.id for f in flags)
+
+
+@pytest.mark.usefixtures("aas_table")
+class TestActiveFlags:
+    def test_each_team_attacks_the_group_past_those_it_holds(self) -> None:
+        state = round_on("aas")
+        assert active(state, 1) == [11, 12, 99]
+        assert active(state, 2) == [11, 12, 99]
+
+    def test_a_group_counts_as_held_only_whole(self) -> None:
+        state = round_on("aas", (11, 1))
+        assert active(state, 1) == [12, 99]
+        state = round_on("aas", (11, 1), (12, 1))
+        assert active(state, 1) == [13, 99]
+        assert active(state, 2) == [11, 12, 99]
+
+    def test_past_the_last_group_only_the_always_capturable_flag_is(self) -> None:
+        state = round_on("aas", (11, 2), (12, 2), (10, 2), (99, 2))
+        assert active(state, 2) == []
+        assert active(state, 1) == [10, 99]
+
+    def test_an_unknown_layer_has_no_active_flags(self) -> None:
+        assert active(round_on("custom_map"), 1) is None

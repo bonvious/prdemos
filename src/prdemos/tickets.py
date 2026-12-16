@@ -116,7 +116,10 @@ class Death:
     frame: int  # when the status change was seen; its ticket may come later
     time: float  # seconds since the first message of the demo, staging included
     victim: PlayerSnapshot  # a leaver as of the frame before leaving
-    downer: PlayerSnapshot | None  # attacker of the soldier's Down, if known
+    # The Down that began this life's end, with its attacker and weapon.
+    # None when up then leave, or when the soldier was already down as the
+    # demo first saw them. A revive ends the Down: it never carries over.
+    down: Down | None
     disconnected: bool  # left the server; up then leave has no Down before it
 
 
@@ -594,14 +597,14 @@ class _TicketTracer:
         )
 
     def _death(self, victim: PlayerSnapshot, *, disconnected: bool) -> _Pending:
-        """A pending Death, naming the attacker of the soldier's Down."""
+        """A pending Death, carrying the soldier's Down of this life."""
         down = self._downs.pop(victim.nick, None)
         return _Pending(
             loss=Death(
                 frame=self._state.frame,
                 time=self._state.time,
                 victim=victim,
-                downer=down.attacker if down else None,
+                down=down,
                 disconnected=disconnected,
             )
         )

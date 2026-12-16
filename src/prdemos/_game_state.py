@@ -12,11 +12,13 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, fields
 from enum import StrEnum, auto
 
+from prdemos._flag_table import ALWAYS_CAPTURABLE, ConfigFlag, layer_flags
 from prdemos._messages import (
     TICKS_UNIT_SECONDS,
     FlagList,
     FlagListRecord,
     FlagUpdate,
+    MapInfo,
     Message,
     PlayerAdd,
     PlayerRemove,
@@ -24,6 +26,7 @@ from prdemos._messages import (
     PlayerUpdateRecord,
     PlayerVehicle,
     Position,
+    ServerDetails,
     Ticks,
     VehicleAdd,
     VehicleDestroyed,
@@ -271,6 +274,9 @@ class Flag:
     # Who held it before it last went neutral; the game charges them when
     # the other team captures (docs/tickets.md)
     last_owner: int | None = None
+    # As the layer's config sets it; None when the layer is unknown: a
+    # custom map, another mode than AAS, or another game version
+    config: ConfigFlag | None = None
 
 
 class GameState:
@@ -291,6 +297,9 @@ class GameState:
         self._everyone: dict[str, Player] = {}  # nick -> player, departed included
         self._vehicles: dict[int, Vehicle] = {}  # id -> vehicle, destroyed included
         self._flags: dict[int, Flag] = {}  # id -> flag, in the tracker's order
+        self._map: MapInfo | None = None  # from ServerDetails
+        # The flags' configs by id; None until listed or when unknown
+        self._layer: dict[int, ConfigFlag] | None = None
         self._players_updated = False  # this frame's PlayerUpdate has come
 
     @property
@@ -332,6 +341,46 @@ class GameState:
         """The flag with this id; None if not listed."""
         return self._flags.get(id)
 
+    def active_flags(self, team: int) -> tuple[Flag, ...] | None:
+        """The flags `team` can capture now; None when the layer is unknown.
+
+        AAS as `updateObjectives` decides it (`gamemodes/cq.py:147`): the
+        groups sort ascending, and team 1 walks them upward, team 2
+        downward, past each group it holds whole. The next group is its
+        attack group. A flag is active when it is in that group or in group
+        99, is no main, and the team does not hold it.
+
+        Active is where a team can start a take. One under way finishes even
+        if its flag stops being active meanwhile, as when the enemy recaps
+        the group behind it: the game checks only a flag at rest
+        (`updateCapture`, `realityflags.py:238`), and the demo does not show
+        how far a flag has moved.
+        """
+        layer = self._layer
+        if layer is None:
+            return None
+        capturable = [
+            (f, layer[f.id])
+            for f in self._flags.values()
+            if not layer[f.id].uncapturable
+        ]
+        groups = sorted({c.group for _, c in capturable} - {ALWAYS_CAPTURABLE})
+        order = groups if team == 1 else groups[::-1]
+        attack = order[0] if order else None
+        for i, group in enumerate(order):
+            if any(f.owner != team for f, c in capturable if c.group == group):
+                break
+            # Held whole: the next group, or none past the last
+            attack = order[i + 1] if i + 1 < len(order) else None
+        if not groups:
+            # The game sets no active flags then, group 99 included
+            return ()
+        return tuple(
+            f
+            for f, c in capturable
+            if c.group in (attack, ALWAYS_CAPTURABLE) and f.owner != team
+        )
+
     def advance(self) -> Iterator[tuple[Message, ...]]:
         """Yield each step's messages, the closing Ticks excluded.
 
@@ -371,6 +420,8 @@ class GameState:
                 self._update_vehicles(records)
             case VehicleDestroyed(id=vid):
                 self._destroy(vid)
+            case ServerDetails(map=info):
+                self._map = info
             case FlagList(flags=records):
                 self._list_flags(records)
             case FlagUpdate(id=fid, new_owner=owner):
@@ -412,8 +463,16 @@ class GameState:
             v.vanished = self._players_updated
 
     def _list_flags(self, records: list[FlagListRecord]) -> None:
+        layer = layer_flags(self._map, records) if self._map else None
+        self._layer = layer
         self._flags = {
-            r.id: Flag(id=r.id, position=r.position, radius=r.radius, owner=r.owner)
+            r.id: Flag(
+                id=r.id,
+                position=r.position,
+                radius=r.radius,
+                owner=r.owner,
+                config=layer[r.id] if layer else None,
+            )
             for r in records
         }
 
