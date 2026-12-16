@@ -49,7 +49,7 @@ Players call a flag active when it has a marker: attack (red, or the revealed va
 - `GameState.active_flags(team)` is replaced by `Flag.attackers`: the teams with an attack marker on the flag, a set, so a neutral flag both teams can take has both. None on an unknown layer.
 - Stored, not computed per call: set on `FlagList` and after each `FlagUpdate`, as the game recomputes only on capture and neutralize. Cost today is microseconds per call, so this is for meaning (it changes with the flag), not speed.
 - `Flag.defender` is derived: the owner when attacked, None for a neutral flag. Active is any attacker. One team's attack flags are a filter over `state.flags`.
-- The revealed (bleed) variant came with step 4 as `Flag.bleed_flag_for` (named after the game's `isBleedFlag`; "revealed" is a marker name shared with insurgency caches, decided 2026-12-16): the attackers whose take would make the other team bleed (`isBleedFlag`, `realityflags.py:105`).
+- The revealed (bleed) variant came with step 4 as `Flag.bleed_target_for` (first `bleed_flag_for` after the game's `isBleedFlag`, renamed 2026-12-17 as that read as a flag property; "revealed" is a marker name shared with insurgency caches): the attackers whose take would make the other team bleed (`isBleedFlag`, `realityflags.py:105`).
 - Why per flag: the game's markers sit on flags, and the time-on-objective analysis asks per flag (is the flag near this player live, does the player attack or defend it).
 
 ## Step 4 as built (2026-12-16)

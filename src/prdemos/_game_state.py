@@ -207,10 +207,8 @@ class Vehicle:
     # None while in play. The tracker also writes the message when a vehicle
     # is removed without being destroyed, such as a deployable taken down
     destroyed: VehicleSnapshot | None = None
-    # Gone from the engine without a destruction, as on some despawns: the
-    # tracker noticed at its update and wrote `VehicleDestroyed` then, after
-    # the frame's `PlayerUpdate` (`sendDiff`, realitytracker.py:867-877, 1606).
-    # The game takes no ticket for it
+    # Gone from the engine without a destruction, as on some despawns; the
+    # game takes no ticket for it
     vanished: bool = False
     _occupants: list[Player] = field(default_factory=list, repr=False)
 
@@ -280,23 +278,20 @@ class Flag:
     # As the layer's config sets it; None when the layer is unknown: a
     # custom map, another mode than AAS, or another game version
     config: ConfigFlag | None = None
-    # The teams with an attack marker on it now: both on a neutral flag
-    # both can take. None when the layer is unknown. See `GameState`,
-    # Markers
+    # The teams with an attack marker on it now; None when the layer is
+    # unknown (docs/api/game-state.md, Known layers)
     attackers: frozenset[int] | None = None
-    # The attackers it is a bleed flag for: their take would make the other
-    # team bleed (`isBleedFlag`, realityflags.py:105). The game shows it with
-    # the markers it calls revealed, a name shared with insurgency caches.
-    # None when the layer is unknown
-    bleed_flag_for: frozenset[int] | None = None
+    # The attackers whose take would make the other team bleed (the game's
+    # `isBleedFlag`); None when the layer is unknown
+    bleed_target_for: frozenset[int] | None = None
 
     @property
     def defender(self) -> int | None:
         """The team with a defend marker on it: the owner, when attacked.
 
         None for a flag nobody attacks, a neutral one, or an unknown layer.
-        A team never attacks its own flag, so any attacker is the enemy.
         """
+        # A team never attacks its own flag, so any attacker is the enemy
         return self.owner if self.owner and self.attackers else None
 
 
@@ -304,36 +299,7 @@ class GameState:
     """The state of a round as of the current frame.
 
     `advance()` walks the demo forward and applies each step's messages,
-    so the state is consistent between steps. No seeking. State is added
-    as consumers need it; the ticket ledger brings players, vehicles and
-    flags first.
-
-    Markers: on a known AAS layer, each flag's `attackers` follow
-    `updateObjectives` (`gamemodes/cq.py:147`), which the game runs on every
-    capture and neutralize, so they are set when the flags are listed and
-    after each owner change. The groups sort ascending; team 1 walks them
-    upward, team 2 downward, past each group it holds whole. The next group
-    is its attack group, none past the last. A team attacks the flags of
-    that group and of group 99 that it does not hold, mains excepted.
-
-    An attack marker is where a team can start a take. One under way
-    finishes even if its flag loses the marker meanwhile, as when the enemy
-    recaps the group behind it: the game checks only a flag at rest
-    (`updateCapture`, `realityflags.py:238`), and the demo does not show how
-    far a flag has moved.
-
-    Bleed: on a known AAS layer, `bleeding_team` follows `updateTicketLoss`
-    (`realityflags.py:132`) and `calcTicketLossForTeam`
-    (`realitygamemode.py:160`). Each team sums the `areaValue` its config
-    gives it over the flags it holds; a team bleeds when the enemy's sum is
-    at least 100 and larger than its own. A flag's area values are per team,
-    so the last flag before a main is often worth 1000 to the enemy alone:
-    taking it makes the team bleed at once. Mains are worth 0. Not modeled:
-    a flag being drained back leaves both sums (its `takeOverChangePerSecond`
-    is negative, `realityflags.py:138`), so the game stops the bleed before
-    the flag falls, and the demo does not show the drain; and the end loss
-    of a team with no flag and no soldier alive, as when a capturable main
-    falls.
+    so the state is consistent between steps. No seeking.
     """
 
     def __init__(self, messages: Iterable[Message]) -> None:
@@ -394,10 +360,9 @@ class GameState:
     def bleeding_team(self) -> int | None:
         """The team the flags make bleed now, 0 for none; None when unknown.
 
-        Unknown before the flags are listed and on an unknown layer. The game
-        takes no bleed tickets in the round's first 10 minutes, except on
-        old bleed system layers; that is the ledger's, as the state does not
-        know the round's start. See the class docstring, Bleed.
+        Unknown before the flags are listed and on an unknown layer. Ignores
+        the game's 10-minute delay, as the state does not know the round's
+        start: the ledger applies it.
         """
         return self._bleeding_team
 
@@ -474,7 +439,8 @@ class GameState:
         Events come before the frame's `PlayerUpdate`, so the occupants are
         still seated here, and out once the frame's update applies
         (docs/internals/facts.md). One written after that update comes from
-        the tracker's own update: the vehicle vanished. A frame with no
+        the tracker's own update (`sendDiff`, realitytracker.py:867-877,
+        1606): the vehicle vanished. A frame with no
         `PlayerUpdate` can't tell, so its removals read as destructions.
         """
         v = self._vehicles.get(vid)
@@ -510,7 +476,12 @@ class GameState:
     def _update_objectives(self) -> None:
         """Markers and bleed, as the game sets them on a capture or neutralize.
 
-        See the class docstring, Markers and Bleed.
+        Markers follow `updateObjectives` (`gamemodes/cq.py:147`), bleed
+        `updateTicketLoss` (`realityflags.py:132`) and `calcTicketLossForTeam`
+        (`realitygamemode.py:160`). Not followed, as the demo does not show
+        them: a flag being drained back leaves both sums (negative
+        `takeOverChangePerSecond`, `realityflags.py:138`), and a team with no
+        flag and no soldier alive bleeds at the end rate.
         """
         if self._layer is None:
             return
@@ -529,12 +500,13 @@ class GameState:
                 for f in (*targets, *always):
                     if f.owner != team:
                         marked[f.id].add(team)
+        areas = _areas(flags)
         for f in flags:
             f.attackers = frozenset(marked[f.id])
-            f.bleed_flag_for = frozenset(
-                a for a in marked[f.id] if _takes_bleed(flags, f, a)
+            f.bleed_target_for = frozenset(
+                a for a in marked[f.id] if _take_bleeds_enemy(areas, f, a)
             )
-        self._bleeding_team = _bleeder(_areas(flags))
+        self._bleeding_team = _bleeder(areas)
 
     def _seat(self, p: Player, seat: PlayerVehicle) -> None:
         """Move a player to the vehicle and seat an update writes, both sides."""
@@ -586,26 +558,27 @@ def _areas(flags: Iterable[Flag]) -> dict[int, int]:
 
 
 def _bleeder(areas: dict[int, int]) -> int:
-    """The team the area sums make bleed, 0 for none.
-
-    Only one team can: the enemy's sum must be larger than its own.
-    """
+    """The team the area sums make bleed, 0 for none; only one can."""
     for team, enemy in ((1, 2), (2, 1)):
         if areas[enemy] >= _BLEED_AREA and areas[enemy] > areas[team]:
             return team
     return 0
 
 
-def _takes_bleed(flags: list[Flag], flag: Flag, attacker: int) -> bool:
+def _take_bleeds_enemy(areas: dict[int, int], flag: Flag, attacker: int) -> bool:
     """Whether `attacker` taking `flag` would make the other team bleed.
 
-    As `isBleedFlag` (`realityflags.py:105`): the flag counts for the
-    attacker, whoever holds it now, and the other flags as they stand.
+    `areas` are the sums as the flags stand. As `isBleedFlag`
+    (`realityflags.py:105`): the flag leaves its owner's sum, if any, and
+    joins the attacker's.
     """
-    areas = _areas(f for f in flags if f is not flag)
-    if flag.config:
-        areas[attacker] += flag.config.area[attacker - 1]
-    return _bleeder(areas) == 3 - attacker
+    if flag.config is None:
+        return False
+    after = dict(areas)
+    if flag.owner:
+        after[flag.owner] -= flag.config.area[flag.owner - 1]
+    after[attacker] += flag.config.area[attacker - 1]
+    return _bleeder(after) == 3 - attacker
 
 
 def _leave(p: Player) -> None:
@@ -625,11 +598,9 @@ def _leave(p: Player) -> None:
 def _update(p: Player, r: PlayerUpdateRecord) -> None:
     """Apply the fields an update carries; None means unchanged.
 
-    Most records carry only the position, or fields the player doesn't hold (ping).
-    Status comes from the alive flag and health together, so it is worked
-    out before health changes. The vehicle is `GameState._seat`'s: it needs
-    the vehicles.
+    The vehicle is `GameState._seat`'s: it needs the vehicles.
     """
+    # Status needs the alive flag and health together, so before health changes
     if r.is_alive is not None or r.health is not None:
         up = p.status is Status.UP if r.is_alive is None else r.is_alive
         health = p.health if r.health is None else r.health

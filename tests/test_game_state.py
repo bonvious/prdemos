@@ -359,11 +359,11 @@ class TestBleed:
         # Team 1 taking 12 reaches 100; team 2 taking 11 or 12 reaches 50
         assert attacked(state) == {11: {2}, 12: {1, 2}, 99: {1, 2}}
         bleed_flags = {
-            f.id: set(f.bleed_flag_for) for f in state.flags if f.bleed_flag_for
+            f.id: set(f.bleed_target_for) for f in state.flags if f.bleed_target_for
         }
         assert bleed_flags == {12: {1}}
 
     def test_an_unknown_layer_has_no_bleed_rule(self) -> None:
         state = round_on("custom_map")
         assert state.bleeding_team is None
-        assert all(f.bleed_flag_for is None for f in state.flags)
+        assert all(f.bleed_target_for is None for f in state.flags)
