@@ -1,6 +1,7 @@
 """PRdemos - Project Reality demo file parser and analyzer."""
 
 from prdemos import tickets
+from prdemos._factions import Faction
 from prdemos._flag_table import ConfigFlag
 from prdemos._game_state import (
     Flag,
@@ -77,6 +78,7 @@ __all__ = [
     "DodList",
     "DodListRecord",
     "DodPoint",
+    "Faction",
     "Flag",
     "FlagList",
     "FlagListRecord",
