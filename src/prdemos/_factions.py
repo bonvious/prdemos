@@ -1,20 +1,26 @@
-"""Faction names as demos write them.
+"""Faction names as demos write them, and as the game shows them.
 
-A layer declares its own two factions and the tracker writes them as
-`ServerDetails.opfor_team` and `blufor_team` (`bf2.gameLogic.getTeamName`,
-`realitytracker.py:256`). The game has no list of them, so the members are
-the 34 names found across 478 layers of 26,728 demos from 2023 to 2026
-(`scripts/spikes/factions.py`).
+A layer picks its two factions and the game sets each one's team name
+(`gameLogic.setTeamName` in the game's `Factions/faction_init.con`); the
+tracker writes those as `ServerDetails.opfor_team` and `blufor_team`
+(`bf2.gameLogic.getTeamName`, `realitytracker.py:256`). The members are the
+names `faction_init.con` sets, plus `CHMOON` and `PLMOON` from Andromeda,
+an April Fools map whose factions are not in a regular install; the same 34
+are all that 26,728 demos from 2023 to 2026 carry
+(`scripts/spikes/factions.py`). Display names are the game's English
+`ARMY_<name>` strings (`localization/english/pr.utxt`, `z_bf2.utxt`).
 """
 
 from enum import StrEnum
 
 
 class Faction(StrEnum):
-    """A faction name, its value as the demo writes it, case included.
+    """A faction's team name, its value as the demo writes it.
 
-    A member compares equal to its raw name, so
-    `details.opfor_team == Faction.TALIBAN` works without conversion. The
+    A member compares equal to its raw name, case included, so
+    `details.opfor_team == Faction.TALIBAN` works without conversion.
+    `Faction(name)` ignores case, as the game does: the `meinsurgent_vehicles`
+    faction writes `meinsurgent` where the others write `MEInsurgent`. The
     message fields stay `str`: an old or custom layer can carry a name that
     is not listed, and `Faction(name)` raises `ValueError` for it.
     """
@@ -35,15 +41,15 @@ class Faction(StrEnum):
     USMC = "US"
     # Modern irregulars
     ARF = "ARF"
-    FSA = "fsa"
     HAMAS = "HAMAS"
-    IRAQI_INSURGENTS = "MEInsurgent"
+    INSURGENTS = "MEInsurgent"
     MILITIA = "CHinsurgent"
+    SYRIAN_REBELS = "fsa"
     TALIBAN = "TALIBAN"
     # Falklands 1982
     ARGENTINA_82 = "ARG82"
     BRITAIN_82 = "GB82"
-    # Chechnya and the Balkans, 1990s
+    # Chechnya and Bosnia, 1990s
     CHECHENS_90 = "chechen90"
     MILITIA_90 = "CHinsurgent90"
     RUSSIA_90 = "RU90"
@@ -57,52 +63,62 @@ class Faction(StrEnum):
     WW2_SOVIETS = "ww2rus"
     WW2_SOVIETS_EARLY = "ww2rusearly"
     WW2_US = "ww2usa"
-    # Andromeda (the Moon)
+    # Andromeda (April Fools map)
     CHINA_MOON = "CHMOON"
     POLAND_MOON = "PLMOON"
 
+    @classmethod
+    def _missing_(cls, value: object) -> Faction | None:
+        if isinstance(value, str):
+            folded = value.casefold()
+            for f in cls:
+                if f.value.casefold() == folded:
+                    return f
+        return None
+
     @property
-    def full_name(self) -> str:
-        """The faction's name for people, e.g. "United States Marine Corps"."""
-        return _FULL_NAMES[self]
+    def display_name(self) -> str:
+        """The name the game shows for the faction, e.g. "Syrian Rebels".
+
+        Era variants share it with their modern faction (`GB82` and `GB` are
+        both "British Armed Forces"): the map tells the era.
+        """
+        return _DISPLAY_NAMES[self]
 
 
-# Player knowledge, not read from the game files. Unverified: SAF, CHinsurgent
-# and CHinsurgent90 (which militia), ww2ger41, ww2rusearly and the two Moon
-# factions.
-_FULL_NAMES: dict[Faction, str] = {
+_DISPLAY_NAMES: dict[Faction, str] = {
     Faction.BRITAIN: "British Armed Forces",
     Faction.CANADA: "Canadian Forces",
     Faction.CHINA: "People's Liberation Army",
-    Faction.FRANCE: "French Armed Forces",
-    Faction.GERMANY: "Bundeswehr",
-    Faction.ISRAEL: "Israel Defense Forces",
+    Faction.FRANCE: "French Forces",
+    Faction.GERMANY: "German Forces",
+    Faction.ISRAEL: "Israeli Defence Force",
     Faction.MEC: "Middle Eastern Coalition",
-    Faction.NETHERLANDS: "Netherlands Armed Forces",
+    Faction.NETHERLANDS: "Dutch Armed Forces",
     Faction.POLAND: "Polish Armed Forces",
     Faction.RUSSIA: "Russian Armed Forces",
     Faction.SYRIA: "Syrian Arab Army",
     Faction.US_ARMY: "United States Army",
     Faction.USMC: "United States Marine Corps",
-    Faction.ARF: "African Resistance Fighters",
-    Faction.FSA: "Free Syrian Army",
+    Faction.ARF: "ARF",
     Faction.HAMAS: "Hamas",
-    Faction.IRAQI_INSURGENTS: "Iraqi Insurgents",
+    Faction.INSURGENTS: "Insurgents",
     Faction.MILITIA: "Militia",
+    Faction.SYRIAN_REBELS: "Syrian Rebels",
     Faction.TALIBAN: "Taliban",
-    Faction.ARGENTINA_82: "Argentine Armed Forces (1982)",
-    Faction.BRITAIN_82: "British Armed Forces (1982)",
-    Faction.CHECHENS_90: "Chechen Separatists (1990s)",
-    Faction.MILITIA_90: "Militia (1990s)",
-    Faction.RUSSIA_90: "Russian Armed Forces (1990s)",
+    Faction.ARGENTINA_82: "Argentine Armed Forces",
+    Faction.BRITAIN_82: "British Armed Forces",
+    Faction.CHECHENS_90: "Chechnya",
+    Faction.MILITIA_90: "Militia",
+    Faction.RUSSIA_90: "Russian Armed Forces",
     Faction.NVA: "North Vietnamese Army",
-    Faction.VIETNAM_US_ARMY: "United States Army (Vietnam)",
-    Faction.VIETNAM_USMC: "United States Marine Corps (Vietnam)",
+    Faction.VIETNAM_US_ARMY: "United States Army",
+    Faction.VIETNAM_USMC: "United States Marine Corps",
     Faction.WW2_GERMANY: "Wehrmacht",
-    Faction.WW2_GERMANY_41: "Wehrmacht (1941)",
+    Faction.WW2_GERMANY_41: "Wehrmacht",
     Faction.WW2_SOVIETS: "Red Army",
-    Faction.WW2_SOVIETS_EARLY: "Red Army (early war)",
-    Faction.WW2_US: "United States Army (WW2)",
-    Faction.CHINA_MOON: "People's Liberation Army (Moon)",
-    Faction.POLAND_MOON: "Polish Armed Forces (Moon)",
+    Faction.WW2_SOVIETS_EARLY: "Red Army",
+    Faction.WW2_US: "United States Army",
+    Faction.CHINA_MOON: "CH Space Force",
+    Faction.POLAND_MOON: "US Space Force",
 }

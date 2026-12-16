@@ -6,8 +6,13 @@ from prdemos import Faction
 
 
 def test_raw_name_compares_equal() -> None:
-    assert Faction.FSA == "fsa"
+    assert Faction.SYRIAN_REBELS == "fsa"
     assert Faction("TALIBAN") is Faction.TALIBAN
+
+
+def test_lookup_ignores_case() -> None:
+    # The `meinsurgent_vehicles` faction writes its name in lowercase
+    assert Faction("meinsurgent") is Faction.INSURGENTS
 
 
 def test_unlisted_name_raises() -> None:
@@ -15,5 +20,5 @@ def test_unlisted_name_raises() -> None:
         Faction("custom_faction")
 
 
-def test_every_faction_has_a_full_name() -> None:
-    assert all(f.full_name for f in Faction)
+def test_every_faction_has_a_display_name() -> None:
+    assert all(f.display_name for f in Faction)
