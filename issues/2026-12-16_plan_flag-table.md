@@ -1,6 +1,6 @@
 # Plan: flag table, active flags, area-sum bleed
 
-Status: planned 2026-12-16. Picks up the backlog item "Flag table from map configs".
+Status (2026-12-16): steps 1-3 built, checks and 145 tests pass; step 3 rework proposed (below), step 4 next. Picks up the backlog item "Flag table from map configs".
 
 ## Why
 
@@ -37,12 +37,30 @@ Each step ends with results shown before the next.
 4. **Bleed by area sum.** On a known layer, a team bleeds when the enemy's summed `areaValue` is at least 100 and larger than its own (`updateTicketLoss`, `calcTicketLossForTeam`), and mains come from the table. Unknown layers keep the last-flag rule and the radius mains. Compare `Bleed` and `Unexplained` counts on the bank before and after.
 5. **Docs.** `docs/tickets.md`, `docs/api/game-state.md`, `docs/api/tickets.md` (Bleed misses), `docs/internals/facts.md` (route picks visible in the demo; Vung Ro owners), the ledger's `design.md`, and the backlog item removed.
 
-Time on and off the objective is analysis on top of step 3, outside the library.
+Time on and off the objective is analysis on top of step 3, outside the library. A flag a squad is still draining stays its objective after it stops being active (see step 3 results), so the analysis keeps a flag as objective until it next changes hands.
+
+## Words
+
+Players call a flag active when it has a marker: attack (red, or the revealed variant when its take would make the loser bleed) for the team that can take it, defend (blue, or revealed) for its owner when the enemy can take it. The game's markers follow `updateObjectives` (`gamemodes/cq.py:196-207`): for each flag in team A's attack group that A does not hold, A gets an attack marker, and the enemy a defend marker if it owns the flag. A neutral flag in A's attack group gives A an attack marker and the enemy none. Both teams can attack the same neutral flag. So "active" in the docs means any marker; what step 3 built as `active_flags(team)` is one team's attack flags.
+
+## Step 3 rework (proposed by Claude, waiting for the user's go)
+
+- Replace `GameState.active_flags(team)` with `Flag.attackers`: the teams with an attack marker on the flag, a set, so a neutral flag both teams can take has both. None on an unknown layer.
+- Stored, not computed per call: set on `FlagList` and after each `FlagUpdate`, as the game recomputes only on capture and neutralize. Cost today is microseconds per call, so this is for meaning (it changes with the flag), not speed.
+- Derived: the defender is the owner when the enemy attacks; active is any attacker. One team's attack flags are a filter over `state.flags`.
+- The revealed (bleed) variant comes with step 4: `isBleedFlag` (`realityflags.py:105`) needs area values.
+- Why per flag: the game's markers sit on flags, and the time-on-objective analysis asks per flag (is the flag near this player live, does the player attack or defend it).
+
+## Done along the way
+
+- `ALWAYS_CAPTURABLE` (group 99) is commented as likely dead code: no stock AAS layer has a flag in it.
+- Tests split: `tests/test_game_state.py` (game state and active flags), `tests/test_tickets.py` (ledger only), `tests/test_flag_table.py` (layer match), shared message builders in `tests/streams.py`.
+- Worktree idea: later flag-table work moves to a `git worktree` on its own branch, so notebooks keep the editable install on `master`. Needs the user to commit or sort the checkout first; `git worktree add` runs outside the sandbox (`.git/worktrees` is read-only in it).
 
 ## Decisions to make
 
-- API for active flags: a `GameState` method per team (Claude's pick), or a per-flag set of teams that can attack it.
-- How an unknown layer shows: None from the active-flags call plus a known/unknown flag on the round (Claude's pick), or raising.
+- API for active flags: built as a `GameState` method per team; rework to a per-flag `attackers` set proposed (see Step 3 rework).
+- How an unknown layer shows: built as None (`Flag.config` and `active_flags`); a known/unknown flag on the round is still open.
 - Old demos: decided 2026-12-16, an unknown layer falls back to the last-flag rule; no table per game version.
 - Where the stock list comes from: decided 2026-12-16, the script fetches the gallery's level list on each run.
 - Bleed amount: the rule also gives the rate (`getDefaultTicketLossPerMin`, area overweight, multiplier). Out of scope unless the ledger needs bleed amounts.
