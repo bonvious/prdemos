@@ -1,6 +1,6 @@
 # Plan: flag table, active flags, area-sum bleed
 
-Status (2026-12-16): steps 1-3 built, checks and 145 tests pass; step 3 rework proposed (below), step 4 next. Picks up the backlog item "Flag table from map configs".
+Status (2026-12-16): steps 1-3 built and step 3 reworked to per-flag markers, on branch `flag-table` in its own worktree; checks and 146 tests pass; step 4 next. Picks up the backlog item "Flag table from map configs".
 
 ## Why
 
@@ -25,7 +25,7 @@ Demo flag lists against the current install's configs, as one route pick plus gr
 - Vung Ro 64: flags 4 and 9 start with another owner than the config's `team` on both event demos, not on the pub one. The event demos are from 2023, an older layout: flag 4 sits 102 m from today's config position.
 
 - Step 2 (`_flag_table.py`, `mismatch`): the 54 bank demos and the 200 latest pub AAS demos. All 200 pub rounds are known. Of the bank, 28 are known, 22 are on layers not in the table (custom, event and removed maps) and 4 do not fit: Vung Ro 64 twice (2023, flag 4 moved 102 m), Hades Peak 64 (2024, flag 202 moved 11 m) and Kafar Halab 16 (2024, group 5 kept both flags). Known flags lie at most 1.6 m from their config position, as whole-metre demo positions allow; the tolerance is 2 m.
-- Step 3 (`GameState.active_flags`): in the 228 known rounds, 1,568 of 1,615 captures and neutralizes were of a flag active for the acting team at the time. The other 47 were of a flag active for that team earlier, since its last change: a take under way finishes when its flag stops being active, because `updateCapture` checks only a flag at rest (`realityflags.py:238`). None was of a flag never active.
+- Step 3 (`Flag.attackers`; the same counts before the rework, as `GameState.active_flags`): in the 228 known rounds, 1,568 of 1,615 captures and neutralizes were of a flag the acting team attacked at the time. The other 47 were of a flag that team attacked earlier, since its last change: a take under way finishes when its flag loses the marker, because `updateCapture` checks only a flag at rest (`realityflags.py:238`). None was of a flag never attacked.
 
 ## Steps
 
@@ -41,26 +41,26 @@ Time on and off the objective is analysis on top of step 3, outside the library.
 
 ## Words
 
-Players call a flag active when it has a marker: attack (red, or the revealed variant when its take would make the loser bleed) for the team that can take it, defend (blue, or revealed) for its owner when the enemy can take it. The game's markers follow `updateObjectives` (`gamemodes/cq.py:196-207`): for each flag in team A's attack group that A does not hold, A gets an attack marker, and the enemy a defend marker if it owns the flag. A neutral flag in A's attack group gives A an attack marker and the enemy none. Both teams can attack the same neutral flag. So "active" in the docs means any marker; what step 3 built as `active_flags(team)` is one team's attack flags.
+Players call a flag active when it has a marker: attack (red, or the revealed variant when its take would make the loser bleed) for the team that can take it, defend (blue, or revealed) for its owner when the enemy can take it. The game's markers follow `updateObjectives` (`gamemodes/cq.py:196-207`): for each flag in team A's attack group that A does not hold, A gets an attack marker, and the enemy a defend marker if it owns the flag. A neutral flag in A's attack group gives A an attack marker and the enemy none. Both teams can attack the same neutral flag. So "active" in the docs means any marker: `Flag.attackers` holds the attack markers and `Flag.defender` the defend marker.
 
-## Step 3 rework (proposed by Claude, waiting for the user's go)
+## Step 3 rework (done 2026-12-16, the user's go)
 
-- Replace `GameState.active_flags(team)` with `Flag.attackers`: the teams with an attack marker on the flag, a set, so a neutral flag both teams can take has both. None on an unknown layer.
+- `GameState.active_flags(team)` is replaced by `Flag.attackers`: the teams with an attack marker on the flag, a set, so a neutral flag both teams can take has both. None on an unknown layer.
 - Stored, not computed per call: set on `FlagList` and after each `FlagUpdate`, as the game recomputes only on capture and neutralize. Cost today is microseconds per call, so this is for meaning (it changes with the flag), not speed.
-- Derived: the defender is the owner when the enemy attacks; active is any attacker. One team's attack flags are a filter over `state.flags`.
+- `Flag.defender` is derived: the owner when attacked, None for a neutral flag. Active is any attacker. One team's attack flags are a filter over `state.flags`.
 - The revealed (bleed) variant comes with step 4: `isBleedFlag` (`realityflags.py:105`) needs area values.
 - Why per flag: the game's markers sit on flags, and the time-on-objective analysis asks per flag (is the flag near this player live, does the player attack or defend it).
 
 ## Done along the way
 
 - `ALWAYS_CAPTURABLE` (group 99) is commented as likely dead code: no stock AAS layer has a flag in it.
-- Tests split: `tests/test_game_state.py` (game state and active flags), `tests/test_tickets.py` (ledger only), `tests/test_flag_table.py` (layer match), shared message builders in `tests/streams.py`.
-- Worktree idea: later flag-table work moves to a `git worktree` on its own branch, so notebooks keep the editable install on `master`. Needs the user to commit or sort the checkout first; `git worktree add` runs outside the sandbox (`.git/worktrees` is read-only in it).
+- Tests split: `tests/test_game_state.py` (game state and markers), `tests/test_tickets.py` (ledger only), `tests/test_flag_table.py` (layer match), shared message builders in `tests/streams.py`.
+- Worktree: from the step 3 rework on, the work is on branch `flag-table` in the worktree `prdemos-flags` beside the main checkout, with its own `.venv` from `uv sync`, so notebooks keep the editable install on `master`. `git worktree add` and `remove` run outside the sandbox (`.git/worktrees` is read-only in it). Merge into `master` when done, then remove the worktree.
 
 ## Decisions to make
 
-- API for active flags: built as a `GameState` method per team; rework to a per-flag `attackers` set proposed (see Step 3 rework).
-- How an unknown layer shows: built as None (`Flag.config` and `active_flags`); a known/unknown flag on the round is still open.
+- API for active flags: decided 2026-12-16, per flag: `Flag.attackers` and `Flag.defender` (see Step 3 rework).
+- How an unknown layer shows: built as None (`Flag.config` and `Flag.attackers`); a known/unknown flag on the round is still open.
 - Old demos: decided 2026-12-16, an unknown layer falls back to the last-flag rule; no table per game version.
 - Where the stock list comes from: decided 2026-12-16, the script fetches the gallery's level list on each run.
 - Bleed amount: the rule also gives the rate (`getDefaultTicketLossPerMin`, area overweight, multiplier). Out of scope unless the ledger needs bleed amounts.

@@ -8,6 +8,7 @@ interval, so state is only consistent between steps (see docs/tickets.md,
 Tracker timing).
 """
 
+from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, fields
 from enum import StrEnum, auto
@@ -277,6 +278,19 @@ class Flag:
     # As the layer's config sets it; None when the layer is unknown: a
     # custom map, another mode than AAS, or another game version
     config: ConfigFlag | None = None
+    # The teams with an attack marker on it now: both on a neutral flag
+    # both can take. None when the layer is unknown. See `GameState`,
+    # Markers
+    attackers: frozenset[int] | None = None
+
+    @property
+    def defender(self) -> int | None:
+        """The team with a defend marker on it: the owner, when attacked.
+
+        None for a flag nobody attacks, a neutral one, or an unknown layer.
+        A team never attacks its own flag, so any attacker is the enemy.
+        """
+        return self.owner if self.owner and self.attackers else None
 
 
 class GameState:
@@ -286,6 +300,20 @@ class GameState:
     so the state is consistent between steps. No seeking. State is added
     as consumers need it; the ticket ledger brings players, vehicles and
     flags first.
+
+    Markers: on a known AAS layer, each flag's `attackers` follow
+    `updateObjectives` (`gamemodes/cq.py:147`), which the game runs on every
+    capture and neutralize, so they are set when the flags are listed and
+    after each owner change. The groups sort ascending; team 1 walks them
+    upward, team 2 downward, past each group it holds whole. The next group
+    is its attack group, none past the last. A team attacks the flags of
+    that group and of group 99 that it does not hold, mains excepted.
+
+    An attack marker is where a team can start a take. One under way
+    finishes even if its flag loses the marker meanwhile, as when the enemy
+    recaps the group behind it: the game checks only a flag at rest
+    (`updateCapture`, `realityflags.py:238`), and the demo does not show how
+    far a flag has moved.
     """
 
     def __init__(self, messages: Iterable[Message]) -> None:
@@ -340,46 +368,6 @@ class GameState:
     def flag(self, id: int) -> Flag | None:  # noqa: A002 - matches the message field name
         """The flag with this id; None if not listed."""
         return self._flags.get(id)
-
-    def active_flags(self, team: int) -> tuple[Flag, ...] | None:
-        """The flags `team` can capture now; None when the layer is unknown.
-
-        AAS as `updateObjectives` decides it (`gamemodes/cq.py:147`): the
-        groups sort ascending, and team 1 walks them upward, team 2
-        downward, past each group it holds whole. The next group is its
-        attack group. A flag is active when it is in that group or in group
-        99, is no main, and the team does not hold it.
-
-        Active is where a team can start a take. One under way finishes even
-        if its flag stops being active meanwhile, as when the enemy recaps
-        the group behind it: the game checks only a flag at rest
-        (`updateCapture`, `realityflags.py:238`), and the demo does not show
-        how far a flag has moved.
-        """
-        layer = self._layer
-        if layer is None:
-            return None
-        capturable = [
-            (f, layer[f.id])
-            for f in self._flags.values()
-            if not layer[f.id].uncapturable
-        ]
-        groups = sorted({c.group for _, c in capturable} - {ALWAYS_CAPTURABLE})
-        order = groups if team == 1 else groups[::-1]
-        attack = order[0] if order else None
-        for i, group in enumerate(order):
-            if any(f.owner != team for f, c in capturable if c.group == group):
-                break
-            # Held whole: the next group, or none past the last
-            attack = order[i + 1] if i + 1 < len(order) else None
-        if not groups:
-            # The game sets no active flags then, group 99 included
-            return ()
-        return tuple(
-            f
-            for f, c in capturable
-            if c.group in (attack, ALWAYS_CAPTURABLE) and f.owner != team
-        )
 
     def advance(self) -> Iterator[tuple[Message, ...]]:
         """Yield each step's messages, the closing Ticks excluded.
@@ -475,6 +463,7 @@ class GameState:
             )
             for r in records
         }
+        self._mark_attackers()
 
     def _change_owner(self, fid: int, owner: int) -> None:
         f = self._flags.get(fid)
@@ -484,6 +473,28 @@ class GameState:
         if owner == 0:
             f.last_owner = f.owner
         f.owner = owner
+        self._mark_attackers()
+
+    def _mark_attackers(self) -> None:
+        """Set each flag's attackers; see the class docstring, Markers."""
+        if self._layer is None:
+            return
+        groups: dict[int, list[Flag]] = defaultdict(list)
+        for f in self._flags.values():
+            config = self._layer[f.id]
+            if not config.uncapturable:
+                groups[config.group].append(f)
+        always = groups.pop(ALWAYS_CAPTURABLE, [])
+        marked: dict[int, set[int]] = {fid: set() for fid in self._flags}
+        if groups:  # without groups the game marks none, group 99 included
+            for team in (1, 2):
+                group = _attack_group(groups, team)
+                targets = groups[group] if group is not None else []
+                for f in (*targets, *always):
+                    if f.owner != team:
+                        marked[f.id].add(team)
+        for f in self._flags.values():
+            f.attackers = frozenset(marked[f.id])
 
     def _seat(self, p: Player, seat: PlayerVehicle) -> None:
         """Move a player to the vehicle and seat an update writes, both sides."""
@@ -517,6 +528,12 @@ class GameState:
                 if f.init:
                     setattr(p, f.name, getattr(fresh, f.name))
         return p
+
+
+def _attack_group(groups: dict[int, list[Flag]], team: int) -> int | None:
+    """The first group along `team`'s way it does not hold whole, if any."""
+    order = sorted(groups, reverse=team == 2)  # noqa: PLR2004 - team 2 walks down
+    return next((g for g in order if any(f.owner != team for f in groups[g])), None)
 
 
 def _leave(p: Player) -> None:

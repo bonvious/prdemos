@@ -308,29 +308,34 @@ def round_on(map_name: str, *updates: tuple[int, int]) -> GameState:
     return walk([server_details(map_name=map_name), listed, *updated])
 
 
-def active(state: GameState, team: int) -> list[int] | None:
-    flags = state.active_flags(team)
-    return None if flags is None else sorted(f.id for f in flags)
+def attacked(state: GameState) -> dict[int, set[int]]:
+    """Each attacked flag's attackers; flags nobody attacks left out."""
+    return {f.id: set(f.attackers) for f in state.flags if f.attackers}
 
 
 @pytest.mark.usefixtures("aas_table")
-class TestActiveFlags:
+class TestMarkers:
     def test_each_team_attacks_the_group_past_those_it_holds(self) -> None:
+        # Both teams can take the neutral group 3 and flag 99
         state = round_on("aas")
-        assert active(state, 1) == [11, 12, 99]
-        assert active(state, 2) == [11, 12, 99]
+        assert attacked(state) == {11: {1, 2}, 12: {1, 2}, 99: {1, 2}}
 
     def test_a_group_counts_as_held_only_whole(self) -> None:
         state = round_on("aas", (11, 1))
-        assert active(state, 1) == [12, 99]
+        assert attacked(state) == {11: {2}, 12: {1, 2}, 99: {1, 2}}
         state = round_on("aas", (11, 1), (12, 1))
-        assert active(state, 1) == [13, 99]
-        assert active(state, 2) == [11, 12, 99]
+        assert attacked(state) == {11: {2}, 12: {2}, 13: {1}, 99: {1, 2}}
 
     def test_past_the_last_group_only_the_always_capturable_flag_is(self) -> None:
         state = round_on("aas", (11, 2), (12, 2), (10, 2), (99, 2))
-        assert active(state, 2) == []
-        assert active(state, 1) == [10, 99]
+        assert attacked(state) == {10: {1}, 99: {1}}
 
-    def test_an_unknown_layer_has_no_active_flags(self) -> None:
-        assert active(round_on("custom_map"), 1) is None
+    def test_the_owner_defends_an_attacked_flag(self) -> None:
+        state = round_on("aas", (11, 1), (12, 1))
+        defended = {f.id: f.defender for f in state.flags if f.defender}
+        # 10 is held but not attacked, 99 is attacked but neutral
+        assert defended == {11: 1, 12: 1, 13: 2}
+
+    def test_an_unknown_layer_has_no_markers(self) -> None:
+        state = round_on("custom_map")
+        assert all(f.attackers is None and f.defender is None for f in state.flags)
