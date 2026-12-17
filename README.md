@@ -48,7 +48,7 @@ for msg in prd.read("tracker.PRdemo"):
 
 ```python
 state = prd.GameState(prd.read("tracker.PRdemo"))
-for messages in state:  # one step per frame
+for _ in state:  # step frame by frame
     if state.time >= 600:  # ten minutes in
         break
 print(len(state.players), "players,", len(state.fobs), "FOBs")
