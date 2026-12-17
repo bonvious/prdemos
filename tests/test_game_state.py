@@ -25,6 +25,8 @@ from prdemos._messages import (
     PlayerUpdate,
     PlayerUpdateRecord,
     Position,
+    RallyAdd,
+    RallyRemove,
     TeamSquad,
     Ticks,
     VehicleDestroyed,
@@ -326,6 +328,34 @@ class TestFobs:
     def test_a_stray_removal_fails_loudly(self, stream, error):
         with pytest.raises(ValueError, match=error):
             walk(stream)
+
+
+SQUAD_3 = TeamSquad(team=1, squad=3)
+RALLY = RallyAdd(team_squad=SQUAD_3, position=Position(50, 10, 60))
+
+
+class TestRallies:
+    def test_a_removed_rally_leaves_rallies_and_keeps_its_times(self):
+        state = walk([RALLY, Ticks(ticks=25), RallyRemove(team_squad=SQUAD_3)])
+        [rally] = state.round_rallies
+        assert dict(state.rallies) == {}
+        assert (rally.team_squad, rally.position) == (SQUAD_3, Position(50, 10, 60))
+        assert (rally.added, rally.removed) == (0.0, pytest.approx(1.0))
+
+    def test_a_squads_next_rally_is_a_new_one(self):
+        state = walk([RALLY, RallyRemove(team_squad=SQUAD_3), Ticks(ticks=25), RALLY])
+        first, second = state.round_rallies
+        assert first.removed == 0.0
+        assert state.rallies[SQUAD_3] is second
+
+    def test_a_second_rally_standing_for_a_squad_fails_loudly(self):
+        with pytest.raises(ValueError, match="added while one stands"):
+            walk([RALLY, RALLY])
+
+    def test_removing_a_rally_never_written_is_skipped(self):
+        # One standing when the demo starts is never written
+        state = walk([RallyRemove(team_squad=SQUAD_3)])
+        assert (state.round_rallies, dict(state.rallies)) == ([], {})
 
 
 class TestFlags:

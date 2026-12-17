@@ -14,6 +14,7 @@ from dataclasses import dataclass, field, fields
 from datetime import timedelta
 from enum import StrEnum, auto
 from pathlib import Path
+from types import MappingProxyType
 from typing import Self
 
 from prdemos._flag_table import ALWAYS_CAPTURABLE, ConfigFlag, layer_flags
@@ -33,6 +34,8 @@ from prdemos._messages import (
     PlayerUpdateRecord,
     PlayerVehicle,
     Position,
+    RallyAdd,
+    RallyRemove,
     ServerDetails,
     TeamSquad,
     Ticks,
@@ -350,6 +353,21 @@ class Fob:
     removed: float | None = None  # when the tracker wrote its removal; None standing
 
 
+@dataclass(slots=True, eq=False, kw_only=True)
+class Rally:
+    """A squad's rally point, from its `RallyAdd` to its `RallyRemove`.
+
+    One per squad at a time: the game deletes a squad's rally before placing
+    its next (realityrally.py:658, 666). Squad 0 is the commander's rally.
+    Read-only for consumers: `GameState` writes it.
+    """
+
+    team_squad: TeamSquad
+    position: Position  # never moves
+    added: float  # when the tracker wrote it
+    removed: float | None = None  # when the tracker wrote its removal; None standing
+
+
 class GameState(Iterator[tuple[Message, ...]]):
     """The state of a round as of the current frame.
 
@@ -370,6 +388,10 @@ class GameState(Iterator[tuple[Message, ...]]):
         # Every fob of the round by id, removed ones included; read-only for
         # consumers. `fobs` is the ones standing now
         self.round_fobs: dict[int, Fob] = {}
+        # Every rally of the round in order of placing, removed ones included;
+        # read-only for consumers. `rallies` is the ones standing now
+        self.round_rallies: list[Rally] = []
+        self._rallies: dict[TeamSquad, Rally] = {}  # standing, by squad
         # Every vehicle of the round by id, destroyed ones included; read-only
         # for consumers. `vehicles` is the ones in play now
         self.round_vehicles: dict[int, Vehicle] = {}
@@ -414,6 +436,11 @@ class GameState(Iterator[tuple[Message, ...]]):
     def fobs(self) -> tuple[Fob, ...]:
         """Fobs standing now: added and not removed."""
         return tuple(f for f in self.round_fobs.values() if f.removed is None)
+
+    @property
+    def rallies(self) -> MappingProxyType[TeamSquad, Rally]:
+        """Rallies standing now, by squad: one per squad at most."""
+        return MappingProxyType(self._rallies)
 
     @property
     def flags(self) -> tuple[Flag, ...]:
@@ -502,6 +529,10 @@ class GameState(Iterator[tuple[Message, ...]]):
                 self._add_fob(Fob(id=fid, team=team, position=pos, added=self.time))
             case FobRemove(id=fid):
                 self._remove_fob(fid)
+            case RallyAdd(team_squad=ts, position=pos):
+                self._add_rally(Rally(team_squad=ts, position=pos, added=self.time))
+            case RallyRemove(team_squad=ts):
+                self._remove_rally(ts)
             case VehicleAdd(id=vid, name=name):
                 self._add_vehicle(Vehicle(id=vid, name=name.lower()))
             case VehicleUpdate(vehicles=records):
@@ -576,6 +607,30 @@ class GameState(Iterator[tuple[Message, ...]]):
             msg = f"fob {fid} removed twice"
             raise ValueError(msg)
         fob.removed = self.time
+
+    def _add_rally(self, rally: Rally) -> None:
+        """Register a rally; a second one standing for its squad fails loudly.
+
+        The game removes a squad's rally before placing its next
+        (realityrally.py:658, 666), and the tracker writes both.
+        """
+        if rally.team_squad in self._rallies:
+            msg = f"rally of {rally.team_squad} added while one stands"
+            raise ValueError(msg)
+        self._rallies[rally.team_squad] = rally
+        self.round_rallies.append(rally)
+
+    def _remove_rally(self, team_squad: TeamSquad) -> None:
+        """Mark the squad's rally removed; a removal with none standing is skipped.
+
+        Unlike fobs, a rally standing when the demo starts is never written:
+        the tracker's dump of them indexes its two-team list with teams 1
+        and 2 and fails on team 2 (realitytracker.py:1048-1055). So its
+        removal may come with no add.
+        """
+        rally = self._rallies.pop(team_squad, None)
+        if rally is not None:
+            rally.removed = self.time
 
     def _destroy(self, vid: int) -> None:
         """Keep the vehicle as of its `VehicleDestroyed`, who was inside included.

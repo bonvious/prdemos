@@ -10,7 +10,7 @@ for _ in state:  # step frame by frame
 print(peak, "players at most;", len(state.round_fobs), "FOBs")
 ```
 
-`prd.GameState.read(path)` reads a demo file; `prd.GameState(messages)` takes messages already read, such as `prd.parse(data)` or a filtered stream. Either way it is a round as of one moment: its players, vehicles, FOBs and flags, updated in place as it walks the demo one frame at a time. A frame is everything between two `Ticks`: `state.frame` counts the `Ticks` seen and `state.time` is seconds since the first message. `state.grid` is the map grid (`prd.MapGrid`), from `ServerDetails.map_size`, and None if the demo omits it.
+`prd.GameState.read(path)` reads a demo file; `prd.GameState(messages)` takes messages already read, such as `prd.parse(data)` or a filtered stream. Either way it is a round as of one moment: its players, vehicles, FOBs, rallies and flags, updated in place as it walks the demo one frame at a time. A frame is everything between two `Ticks`: `state.frame` counts the `Ticks` seen and `state.time` is seconds since the first message. `state.grid` is the map grid (`prd.MapGrid`), from `ServerDetails.map_size`, and None if the demo omits it.
 
 `state.clock` is the seconds left on the round clock, the countdown the tracker viewer shows: the time limit plus the briefing, counted down from the demo's start, so it reads the time limit as the briefing ends. `state.clock_text` is the same as the viewer prints it, `4:04:59`, rounded down to the second. None before `ServerDetails`. The briefing part is the viewer's convention, unverified against the in-game timer.
 
@@ -47,6 +47,12 @@ Each step also returns that frame's messages as a tuple: the events of the frame
 - A `Fob` has `id`, `team`, `position` (it never moves), `added` and `removed`, both in seconds like `state.time`; `removed` is None while it stands. How long a FOB stood is `removed - added`.
 - The demo starts with every FOB standing then, so a FOB added at the demo's start was built before it, not at that moment.
 - The demo writes no builder and no spawns, and does not say why a FOB was removed.
+
+## Rallies
+
+- `state.rallies` holds the rallies standing now, a read-only dict by `TeamSquad`: a squad has one rally at most, and the game removes it before placing the next. Squad 0 is the commander's rally. `state.round_rallies` lists every rally of the round in order of placing, removed ones included: read it, don't change it.
+- A `Rally` has `team_squad`, `position` (it never moves), `added` and `removed`, both in seconds like `state.time`; `removed` is None while it stands.
+- Unlike FOBs, a rally standing when the demo starts is never written: the tracker's dump of standing rallies fails. Its removal is skipped, so such a rally is missing from the state. Demos that start with the round have none.
 
 ## Flags
 

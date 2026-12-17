@@ -44,7 +44,7 @@ for msg in prd.read("tracker.PRdemo"):
 
 ### Game state (in development)
 
-`prd.GameState.read(path)` walks a demo one frame at a time and keeps the players, vehicles, FOBs and flags as of the current frame. Details: [docs/api/game-state.md](docs/api/game-state.md).
+`prd.GameState.read(path)` walks a demo one frame at a time and keeps the players, vehicles, FOBs, rallies and flags as of the current frame. Details: [docs/api/game-state.md](docs/api/game-state.md).
 
 ```python
 state = prd.GameState.read("tracker.PRdemo")
