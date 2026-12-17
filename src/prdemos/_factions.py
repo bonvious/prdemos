@@ -18,11 +18,9 @@ class Faction(StrEnum):
     """A faction's team name, its value as the demo writes it.
 
     A member compares equal to its raw name, case included, so
-    `details.opfor_team == Faction.TALIBAN` works without conversion.
-    `Faction(name)` ignores case, as the game does: the `meinsurgent_vehicles`
-    faction writes `meinsurgent` where the others write `MEInsurgent`. The
-    message fields stay `str`: an old or custom layer can carry a name that
-    is not listed, and `Faction(name)` raises `ValueError` for it.
+    `details.opfor_team == Faction.TALIBAN` and `match` work without
+    conversion. The message fields stay `str`: an old or custom layer can
+    carry a name that is not listed.
     """
 
     # Modern armies
@@ -63,29 +61,12 @@ class Faction(StrEnum):
     WW2_SOVIETS = "ww2rus"
     WW2_SOVIETS_EARLY = "ww2rusearly"
     WW2_US = "ww2usa"
-    # Andromeda (April Fools map)
+    # Andromeda
     CHINA_MOON = "CHMOON"
     POLAND_MOON = "PLMOON"
 
-    @classmethod
-    def _missing_(cls, value: object) -> Faction | None:
-        if isinstance(value, str):
-            folded = value.casefold()
-            for f in cls:
-                if f.value.casefold() == folded:
-                    return f
-        return None
 
-    @property
-    def display_name(self) -> str:
-        """The name the game shows for the faction, e.g. "Syrian Rebels".
-
-        Era variants share it with their modern faction (`GB82` and `GB` are
-        both "British Armed Forces"): the map tells the era.
-        """
-        return _DISPLAY_NAMES[self]
-
-
+# The game's `ARMY_<name>` strings
 _DISPLAY_NAMES: dict[Faction, str] = {
     Faction.BRITAIN: "British Armed Forces",
     Faction.CANADA: "Canadian Forces",
@@ -122,3 +103,17 @@ _DISPLAY_NAMES: dict[Faction, str] = {
     Faction.CHINA_MOON: "CH Space Force",
     Faction.POLAND_MOON: "US Space Force",
 }
+
+_BY_FOLDED = {str(f).casefold(): name for f, name in _DISPLAY_NAMES.items()}
+
+
+def faction_name(name: str) -> str:
+    """The name the game shows for a faction, e.g. "Syrian Rebels" for `fsa`.
+
+    Takes a raw team name or a `Faction`. Ignores case, as the game does: the
+    `meinsurgent_vehicles` faction writes `meinsurgent` where the others write
+    `MEInsurgent`. An unlisted name comes back unchanged. Era variants share
+    their modern faction's name (`GB82` and `GB` are both "British Armed
+    Forces"): the map tells the era.
+    """
+    return _BY_FOLDED.get(name.casefold(), name)

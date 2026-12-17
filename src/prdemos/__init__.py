@@ -1,7 +1,7 @@
 """PRdemos - Project Reality demo file parser and analyzer."""
 
 from prdemos import tickets
-from prdemos._factions import Faction
+from prdemos._factions import Faction, faction_name
 from prdemos._flag_table import ConfigFlag
 from prdemos._game_state import (
     Flag,
@@ -127,6 +127,7 @@ __all__ = [
     "VehicleType",
     "VehicleUpdate",
     "VehicleUpdateRecord",
+    "faction_name",
     "parse",
     "read",
     "ticket_cost",
