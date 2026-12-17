@@ -30,7 +30,7 @@ def main() -> None:
         if isinstance(e, Unexplained) and e.delta == delta
     }
     state = prd.GameState(prd.read(demo))
-    for messages in state.advance():
+    for messages in state:
         if not any(abs(state.frame - f) <= span for f in frames):
             continue
         mark = " <==" if state.frame in frames else ""

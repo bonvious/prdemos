@@ -24,7 +24,7 @@ def main() -> None:
         state = prd.GameState(prd.read(path))
         after: Counter[str] = Counter()
         later_in_frame = 0
-        for messages in state.advance():
+        for messages in state:
             for i, m in enumerate(messages):
                 if not isinstance(m, prd.Kill):
                     continue

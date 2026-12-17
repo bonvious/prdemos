@@ -89,7 +89,7 @@ def collect(path: Path) -> Run:
     losses: list[Loss] = []
     big: Counter[int] = Counter()
     clock_zero = 0
-    for step in state.advance():
+    for step in state:
         previous: prd.Message | None = None
         for m in step:
             match m:

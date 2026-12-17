@@ -1,9 +1,11 @@
 """PRdemos - Project Reality demo file parser and analyzer."""
 
 from prdemos import tickets
+from prdemos._factions import Faction, faction_name
 from prdemos._flag_table import ConfigFlag
 from prdemos._game_state import (
     Flag,
+    Fob,
     GameState,
     Player,
     PlayerSnapshot,
@@ -12,6 +14,7 @@ from prdemos._game_state import (
     VehicleSeat,
     VehicleSnapshot,
 )
+from prdemos._grid import GridRef, MapGrid
 from prdemos._messages import (
     CacheAdd,
     CacheAddRecord,
@@ -77,16 +80,20 @@ __all__ = [
     "DodList",
     "DodListRecord",
     "DodPoint",
+    "Faction",
     "Flag",
     "FlagList",
     "FlagListRecord",
     "FlagUpdate",
+    "Fob",
     "FobAdd",
     "FobRemove",
     "GameState",
+    "GridRef",
     "IntelChange",
     "Kill",
     "KitAllocated",
+    "MapGrid",
     "MapInfo",
     "Message",
     "Player",
@@ -125,6 +132,7 @@ __all__ = [
     "VehicleType",
     "VehicleUpdate",
     "VehicleUpdateRecord",
+    "faction_name",
     "parse",
     "read",
     "ticket_cost",

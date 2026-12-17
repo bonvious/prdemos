@@ -4,11 +4,17 @@
 
 ```python
 state = prd.GameState(prd.read("tracker.PRdemo"))
-for messages in state.advance():
-    print(state.frame, state.time, len(messages))
+peak = 0
+for _ in state:  # step frame by frame
+    peak = max(peak, len(state.players))
+print(peak, "players at most;", len(state.round_fobs), "FOBs")
 ```
 
-`prd.GameState(messages)` walks a demo one frame at a time. A frame is the messages between two `Ticks`. Each step of `advance()` yields that frame's messages as a tuple, with the state already updated by them: `state.frame` counts the `Ticks` seen and `state.time` is seconds since the first message. Forward only, no seeking.
+`prd.GameState(messages)` is a round as of one moment: its players, vehicles, FOBs and flags, updated in place as it walks the demo one frame at a time. A frame is everything between two `Ticks`: `state.frame` counts the `Ticks` seen and `state.time` is seconds since the first message. `state.grid` is the map grid (`prd.MapGrid`), from `ServerDetails.map_size`, and None if the demo omits it.
+
+`GameState` is an iterator, not an iterable: one pass, forward only, no seeking. Each step applies the next frame, so `next(state)` takes one step and a `for` loop walks the round. A second loop continues where the first stopped instead of replaying the round.
+
+Each step also returns that frame's messages as a tuple: the events of the frame, such as a `Kill` or a `FobAdd`, for when you need them. The state is already updated by them. Name the loop variable `_` when you don't.
 
 ## Players
 
@@ -24,11 +30,18 @@ for messages in state.advance():
 
 ## Vehicles
 
-- `state.vehicles` holds the vehicles in play now; `state.vehicle(id)` finds any vehicle of the round by id, destroyed ones included. The id is the tracker's counter: unique within the round, never reused, and what raw messages refer to.
+- `state.vehicles` holds the vehicles in play now. `state.round_vehicles` is a dict of every vehicle of the round by id, destroyed ones included: read it, don't change it. The id is the tracker's counter: unique within the round, never reused, and what raw messages refer to.
 - The tracker knows a vehicle only once someone has entered it, or a deployable once it is built. A vehicle nobody entered is not in the state, and its loss writes no message.
 - A `Vehicle` is updated in place, like a `Player`: `name` (the root template, lowercased), `type` (the game's `VehicleType`, see `docs/api/vehicles.md`), `team`, `health` (as written: -1 a wreck), `occupants` (the `Player`s inside, in order of getting in) and `last_driver` (the last player in seat 0, kept after they get out).
 - `vehicle.destroyed` is the vehicle as of its `VehicleDestroyed` message, a frozen `VehicleSnapshot` with who was inside and their seats; None while in play. It is taken at the message because the frame's `PlayerUpdate`, written after it, already has the occupants out. The tracker writes the same message when it removes a vehicle without a destruction: a deployable taken down, or a vehicle that vanished from the engine, as on some despawns. `vehicle.vanished` is True for the latter: the tracker found it gone at its own update and wrote the message after the frame's `PlayerUpdate`, so no game event destroyed it and no ticket was taken.
 - `vehicle.snapshot()` gives a `VehicleSnapshot` at any moment: the vehicle's fields, its occupants and last driver as `PlayerSnapshot`s, and `is_wreck`.
+
+## FOBs
+
+- `state.fobs` holds the FOBs standing now. `state.round_fobs` is a dict of every FOB of the round by id, removed ones included: read it, don't change it. The id is the engine's object id, not repeated within a round in 80 demos checked.
+- A `Fob` has `id`, `team`, `position` (it never moves), `added` and `removed`, both in seconds like `state.time`; `removed` is None while it stands. How long a FOB stood is `removed - added`.
+- The demo starts with every FOB standing then, so a FOB added at the demo's start was built before it, not at that moment.
+- The demo writes no builder and no spawns, and does not say why a FOB was removed.
 
 ## Flags
 

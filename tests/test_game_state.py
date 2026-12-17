@@ -18,6 +18,8 @@ from prdemos._messages import (
     FlagList,
     FlagListRecord,
     FlagUpdate,
+    FobAdd,
+    FobRemove,
     Kill,
     PlayerRemove,
     PlayerUpdate,
@@ -30,12 +32,12 @@ from prdemos._messages import (
 )
 
 
-class TestAdvance:
+class TestSteps:
     def test_steps_split_at_ticks(self):
         kill = Kill(attacker=1, victim=2, weapon="w")
         details = server_details()
         state = GameState([details, Ticks(ticks=8), kill, Ticks(ticks=7), kill])
-        seen = [(msgs, state.frame, state.time) for msgs in state.advance()]
+        seen = [(msgs, state.frame, state.time) for msgs in state]
         assert seen == [
             ((details,), 0, 0.0),
             ((kill,), 1, pytest.approx(0.32)),
@@ -44,16 +46,21 @@ class TestAdvance:
 
     def test_empty_steps_are_yielded(self):
         state = GameState([Ticks(ticks=8), Ticks(ticks=8)])
-        assert [(m, state.frame) for m in state.advance()] == [
+        assert [(m, state.frame) for m in state] == [
             ((), 0),
             ((), 1),
             ((), 2),
         ]
 
+    def test_a_second_loop_does_not_replay(self):
+        state = GameState([Ticks(ticks=8), Ticks(ticks=8)])
+        first = list(state)
+        assert (len(first), list(state), state.frame) == (3, [], 2)
+
 
 def walk(messages: list) -> GameState:
     state = GameState(messages)
-    for _ in state.advance():
+    for _ in state:
         pass
     return state
 
@@ -92,10 +99,9 @@ class TestPlayers:
                 PlayerUpdate(players=[PlayerUpdateRecord(id=7, team=2)]),
             ]
         )
-        steps = state.advance()
-        next(steps)
+        next(state)
         (before,) = state.everyone
-        next(steps)
+        next(state)
         (after,) = state.players
         assert after is before
         s = after
@@ -227,8 +233,7 @@ class TestVehicles:
             ]
         )
         assert state.vehicles == ()
-        tank = state.vehicle(7)
-        assert tank is not None
+        tank = state.round_vehicles[7]
         assert tank.destroyed is not None
         (inside,) = tank.destroyed.occupants
         assert (inside.nick, inside.vehicle) == (
@@ -237,9 +242,40 @@ class TestVehicles:
         )
         assert (tank.destroyed.team, tank.occupants) == (2, ())
 
+    def test_a_vehicle_added_twice_fails_loudly(self):
+        with pytest.raises(ValueError, match="added twice"):
+            walk([TANK, TANK])
+
     def test_a_seat_in_a_vehicle_never_added_fails_loudly(self):
         with pytest.raises(ValueError, match="never added"):
             walk([joins(3, "a"), enters(3, 7, 0)])
+
+
+FOB = FobAdd(id=40, team=1, position=Position(100, 20, -300))
+
+
+class TestFobs:
+    def test_a_removed_fob_leaves_fobs_and_keeps_its_times(self):
+        state = walk([FOB, Ticks(ticks=25), FobRemove(id=40)])
+        fob = state.round_fobs[40]
+        assert state.fobs == ()
+        assert (fob.team, fob.position) == (1, Position(100, 20, -300))
+        assert (fob.added, fob.removed) == (0.0, pytest.approx(1.0))
+
+    def test_a_fob_added_twice_fails_loudly(self):
+        with pytest.raises(ValueError, match="added twice"):
+            walk([FOB, FOB])
+
+    @pytest.mark.parametrize(
+        ("stream", "error"),
+        [
+            ([FobRemove(id=40)], "never added"),
+            ([FOB, FobRemove(id=40), FobRemove(id=40)], "removed twice"),
+        ],
+    )
+    def test_a_stray_removal_fails_loudly(self, stream, error):
+        with pytest.raises(ValueError, match=error):
+            walk(stream)
 
 
 class TestFlags:
@@ -258,7 +294,7 @@ class TestFlags:
             FlagUpdate(id=1, new_owner=2),  # won back: no one pays
         ]
         state = GameState([listed, *(m for u in updates for m in (Ticks(ticks=8), u))])
-        seen = [[(f.owner, f.last_owner) for f in state.flags] for _ in state.advance()]
+        seen = [[(f.owner, f.last_owner) for f in state.flags] for _ in state]
         assert seen == [
             [(0, None), (1, None)],
             [(2, None), (1, None)],

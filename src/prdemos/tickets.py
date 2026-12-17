@@ -314,8 +314,7 @@ class _TicketTracer:
         self._mains: frozenset[int] = frozenset()  # both teams' mains, by flag ID
 
     def trace(self) -> Ledger:
-        steps = self._state.advance()
-        setup = next(steps)  # advance() always yields the setup step
+        setup = next(self._state)  # the setup step always comes first
         match setup:
             case (
                 ServerDetails(
@@ -330,7 +329,7 @@ class _TicketTracer:
             case _:
                 msg = "demo does not start with ServerDetails"
                 raise ValueError(msg)
-        for messages in chain([setup], steps):
+        for messages in chain([setup], self._state):
             tickets, kills = self._read(messages)
             self._record_losses(kills)
             self._charge(tickets)
@@ -512,7 +511,7 @@ class _TicketTracer:
         (`onVehicleDestroyedTicket`, realitygamemode.py:212). A vehicle that
         vanished was not destroyed, so it costs nothing.
         """
-        v = self._state.vehicle(message.id)
+        v = self._state.round_vehicles.get(message.id)
         if v is None or v.destroyed is None or v.vanished:
             return None
         lost = v.destroyed
