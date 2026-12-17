@@ -4,11 +4,11 @@
 
 ```python
 state = prd.GameState(prd.read("tracker.PRdemo"))
-for messages in state.advance():
+for messages in state:
     print(state.frame, state.time, len(messages))
 ```
 
-`prd.GameState(messages)` walks a demo one frame at a time. A frame is the messages between two `Ticks`. Each step of `advance()` yields that frame's messages as a tuple, with the state already updated by them: `state.frame` counts the `Ticks` seen and `state.time` is seconds since the first message. Forward only, no seeking. `state.grid` is the map grid (`prd.MapGrid`), from `ServerDetails.map_size`, and None if the demo omits it.
+`prd.GameState(messages)` walks a demo one frame at a time. A frame is the messages between two `Ticks`. Iterating the state steps through the frames, yielding each frame's messages as a tuple, with the state already updated by them: `state.frame` counts the `Ticks` seen and `state.time` is seconds since the first message. `GameState` is an iterator, not an iterable: one pass, forward only, no seeking. `next(state)` takes one step, and a second loop continues where the first stopped instead of replaying the round. `state.grid` is the map grid (`prd.MapGrid`), from `ServerDetails.map_size`, and None if the demo omits it.
 
 ## Players
 

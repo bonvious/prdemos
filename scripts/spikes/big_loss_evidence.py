@@ -36,7 +36,7 @@ NEAR = 2
 def main() -> None:
     for path in sys.argv[1:]:
         state = prd.GameState(prd.read(path))
-        frames = list(state.advance())
+        frames = list(state)
         where: Counter[str] = Counter()
         lone: Counter[int] = Counter()
         remaining: dict[int, int] = {}

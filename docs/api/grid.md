@@ -6,7 +6,7 @@
 import prdemos as prd
 
 state = prd.GameState(prd.read("tracker.PRdemo"))
-for messages in state.advance():
+for messages in state:
     for msg in messages:
         match msg:
             case prd.FobAdd(position=pos) if state.grid:

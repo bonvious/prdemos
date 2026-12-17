@@ -44,12 +44,14 @@ for msg in prd.read("tracker.PRdemo"):
 
 ### Game state (in development)
 
-`prd.GameState(messages)` walks a demo one frame at a time and keeps players and their status. Details: [docs/api/game-state.md](docs/api/game-state.md).
+`prd.GameState(messages)` walks a demo one frame at a time and keeps the players, vehicles, FOBs and flags as of the current frame. Details: [docs/api/game-state.md](docs/api/game-state.md).
 
 ```python
 state = prd.GameState(prd.read("tracker.PRdemo"))
-for messages in state.advance():
-    print(state.time, [p.nick for p in state.players])
+for messages in state:  # one step per frame
+    if state.time >= 600:  # ten minutes in
+        break
+print(len(state.players), "players,", len(state.fobs), "FOBs")
 ```
 
 ### Ticket ledger (in development)

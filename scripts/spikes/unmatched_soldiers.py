@@ -36,7 +36,7 @@ def main() -> None:
             int, list[tuple[int | None, bool]]
         ] = {}  # frame -> (victim team, adjacent to Tickets)
         state = prd.GameState(prd.read(demo))
-        for messages in state.advance():
+        for messages in state:
             for i, m in enumerate(messages):
                 if isinstance(m, prd.Kill):
                     v = state.player(m.victim)

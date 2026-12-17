@@ -2,7 +2,7 @@
 
 A frame, as in film, is the state at a moment: `GameState.frame` counts the
 `Ticks` messages seen, and frame 0 is the setup burst before the first one.
-Each step of `advance()` applies the messages between two `Ticks`. The tracker
+Each step of iterating the state applies the messages between two `Ticks`. The tracker
 writes events the moment the game fires them and state as diffs once per update
 interval, so state is only consistent between steps (see docs/tickets.md,
 Tracker timing).
@@ -320,15 +320,18 @@ class Fob:
     removed: float | None = None  # when the tracker wrote its removal; None standing
 
 
-class GameState:
+class GameState(Iterator[tuple[Message, ...]]):
     """The state of a round as of the current frame.
 
-    `advance()` walks the demo forward and applies each step's messages,
-    so the state is consistent between steps. No seeking.
+    An iterator, not an iterable: each `next()` walks the demo one step
+    forward, applies its messages and returns them, so the state is
+    consistent between steps. Single pass, no seeking: a second loop
+    continues where the first stopped, as a replay would apply the same
+    messages twice.
     """
 
     def __init__(self, messages: Iterable[Message]) -> None:
-        self._messages = messages
+        self._steps = self._walk(messages)
         self._elapsed_ticks = 0  # sum of Ticks.ticks so far
         self.frame = 0  # number of Ticks messages seen
         self.time = 0.0  # seconds since the first message of the demo
@@ -399,15 +402,18 @@ class GameState:
         """
         return self._bleeding_team
 
-    def advance(self) -> Iterator[tuple[Message, ...]]:
-        """Yield each step's messages, the closing Ticks excluded.
+    def __next__(self) -> tuple[Message, ...]:
+        """The next step's messages, the closing Ticks excluded.
 
-        When a step is yielded, the state is already updated by its
+        When a step is returned, the state is already updated by its
         messages and `frame` and `time` are the moment they belong to.
-        The setup step comes first.
+        The setup step comes first, so a demo always has one.
         """
+        return next(self._steps)
+
+    def _walk(self, messages: Iterable[Message]) -> Iterator[tuple[Message, ...]]:
         pending: list[Message] = []
-        for msg in self._messages:
+        for msg in messages:
             if isinstance(msg, Ticks):
                 yield tuple(pending)
                 pending = []

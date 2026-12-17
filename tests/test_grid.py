@@ -87,6 +87,6 @@ def test_game_state_takes_the_grid_from_server_details() -> None:
         map_size=4.0,
     )
     state = prd.GameState([details])
-    for _ in state.advance():
+    for _ in state:
         pass
     assert state.grid == MapGrid(4.0)

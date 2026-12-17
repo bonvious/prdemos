@@ -33,7 +33,7 @@ def main() -> None:
         leavers: list[tuple[int, str, int]] = []  # frame, status, team
         losses: set[tuple[int, int]] = set()  # frame, team
         remaining: dict[int, int] = {}
-        for step in state.advance():
+        for step in state:
             for m in step:
                 if isinstance(m, prd.Tickets):
                     if m.tickets < remaining.get(m.team, m.tickets + 1):

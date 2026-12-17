@@ -314,8 +314,7 @@ class _TicketTracer:
         self._mains: frozenset[int] = frozenset()  # both teams' mains, by flag ID
 
     def trace(self) -> Ledger:
-        steps = self._state.advance()
-        setup = next(steps)  # advance() always yields the setup step
+        setup = next(self._state)  # the setup step always comes first
         match setup:
             case (
                 ServerDetails(
@@ -330,7 +329,7 @@ class _TicketTracer:
             case _:
                 msg = "demo does not start with ServerDetails"
                 raise ValueError(msg)
-        for messages in chain([setup], steps):
+        for messages in chain([setup], self._state):
             tickets, kills = self._read(messages)
             self._record_losses(kills)
             self._charge(tickets)
