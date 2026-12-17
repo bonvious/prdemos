@@ -4,11 +4,17 @@
 
 ```python
 state = prd.GameState(prd.read("tracker.PRdemo"))
-for messages in state:
-    print(state.frame, state.time, len(messages))
+peak = 0
+for _ in state:  # step frame by frame
+    peak = max(peak, len(state.players))
+print(peak, "players at most;", len(state.round_fobs), "FOBs")
 ```
 
-`prd.GameState(messages)` walks a demo one frame at a time. A frame is the messages between two `Ticks`. Iterating the state steps through the frames, yielding each frame's messages as a tuple, with the state already updated by them: `state.frame` counts the `Ticks` seen and `state.time` is seconds since the first message. `GameState` is an iterator, not an iterable: one pass, forward only, no seeking. `next(state)` takes one step, and a second loop continues where the first stopped instead of replaying the round. `state.grid` is the map grid (`prd.MapGrid`), from `ServerDetails.map_size`, and None if the demo omits it.
+`prd.GameState(messages)` is a round as of one moment: its players, vehicles, FOBs and flags, updated in place as it walks the demo one frame at a time. A frame is everything between two `Ticks`: `state.frame` counts the `Ticks` seen and `state.time` is seconds since the first message. `state.grid` is the map grid (`prd.MapGrid`), from `ServerDetails.map_size`, and None if the demo omits it.
+
+`GameState` is an iterator, not an iterable: one pass, forward only, no seeking. Each step applies the next frame, so `next(state)` takes one step and a `for` loop walks the round. A second loop continues where the first stopped instead of replaying the round.
+
+Each step also returns that frame's messages as a tuple: the events of the frame, such as a `Kill` or a `FobAdd`, for when you need them. The state is already updated by them. Name the loop variable `_` when you don't.
 
 ## Players
 
