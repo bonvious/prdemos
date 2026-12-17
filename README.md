@@ -2,6 +2,9 @@
 
 Fast parser for Project Reality demo files (`.PRdemo`).
 
+> [!WARNING]
+> **prdemos is 0.x: the whole API is subject to change.** Any release may rename, reshape or remove any public name, message type, field or module, without deprecation and without notice. Pin the exact version or commit you build on, and expect to update your code when you move.
+
 Project Reality servers record each round to a `.PRdemo` tracker file: a zlib-compressed stream of game events. prdemos reads that stream and yields one typed dataclass per message. It has no runtime dependencies.
 
 ## Requirements
