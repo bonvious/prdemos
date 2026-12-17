@@ -217,6 +217,7 @@ class TestSnapshot:
             kills=5,
             deaths=2,
             position=Position(1, 2, 3),
+            rotation=90,
             kit="cf_officer",
         )
         live = {f.name for f in fields(Player) if f.init}

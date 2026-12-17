@@ -147,6 +147,10 @@ class Player(_Named):
     # The vehicle's, when in one (realitytracker.py:521); written only when
     # it moves, so up to an update old
     position: Position | None = None
+    # Camera yaw in whole degrees as written, None before the first: the
+    # vehicle camera's when in one (realitytracker.py:529), written only when
+    # it changes. The game places a FOB 5 m along the placer's yaw
+    rotation: int | None = None
     # The kit template the soldier wears, as written: None before the first.
     # Written only while up (realitytracker.py:535) and kept through down and
     # death, so read it with `status`: the kit last worn
@@ -178,6 +182,7 @@ class Player(_Named):
                 kills=self.kills,
                 deaths=self.deaths,
                 position=self.position,
+                rotation=self.rotation,
                 kit=self.kit,
             )
         return self._snapshot
@@ -214,6 +219,7 @@ class PlayerSnapshot(_Named):
     kills: int = 0
     deaths: int = 0
     position: Position | None = None
+    rotation: int | None = None
     kit: str | None = None
 
 
@@ -758,6 +764,8 @@ def _update(p: Player, r: PlayerUpdateRecord) -> None:  # noqa: C901 - flat, one
         p.deaths = r.deaths
     if r.position is not None:
         p.position = r.position
+    if r.rotation is not None:
+        p.rotation = r.rotation
     if r.kit_name is not None:
         p.kit = r.kit_name or None  # "" is the tracker's no kit yet
 
