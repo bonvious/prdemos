@@ -512,7 +512,7 @@ class _TicketTracer:
         (`onVehicleDestroyedTicket`, realitygamemode.py:212). A vehicle that
         vanished was not destroyed, so it costs nothing.
         """
-        v = self._state.vehicle(message.id)
+        v = self._state.round_vehicles.get(message.id)
         if v is None or v.destroyed is None or v.vanished:
             return None
         lost = v.destroyed

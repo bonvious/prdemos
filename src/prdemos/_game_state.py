@@ -20,6 +20,8 @@ from prdemos._messages import (
     FlagList,
     FlagListRecord,
     FlagUpdate,
+    FobAdd,
+    FobRemove,
     MapInfo,
     Message,
     PlayerAdd,
@@ -301,6 +303,23 @@ class Flag:
         return self.owner if self.owner and self.attackers else None
 
 
+@dataclass(slots=True, eq=False, kw_only=True)
+class Fob:
+    """A forward outpost of the round, from its `FobAdd` to its `FobRemove`.
+
+    Identity is the id: the engine's object id, never reused within a round
+    (no repeat in 80 demos). Read-only for consumers: `GameState` writes it.
+    """
+
+    id: int
+    team: int  # 1 or 2
+    position: Position  # never moves
+    # When the tracker wrote it: on the engine creating it, or at the demo's
+    # start for one standing then, so an add at the start is not a build
+    added: float
+    removed: float | None = None  # when the tracker wrote its removal; None standing
+
+
 class GameState:
     """The state of a round as of the current frame.
 
@@ -315,7 +334,12 @@ class GameState:
         self.time = 0.0  # seconds since the first message of the demo
         self._players: dict[int, Player] = {}  # slot id -> current holder
         self._everyone: dict[str, Player] = {}  # nick -> player, departed included
-        self._vehicles: dict[int, Vehicle] = {}  # id -> vehicle, destroyed included
+        # Every fob of the round by id, removed ones included; read-only for
+        # consumers. `fobs` is the ones standing now
+        self.round_fobs: dict[int, Fob] = {}
+        # Every vehicle of the round by id, destroyed ones included; read-only
+        # for consumers. `vehicles` is the ones in play now
+        self.round_vehicles: dict[int, Vehicle] = {}
         self._flags: dict[int, Flag] = {}  # id -> flag, in the tracker's order
         self._map: MapInfo | None = None  # from ServerDetails
         # The map grid, from ServerDetails; None if the demo omits the map size
@@ -349,11 +373,12 @@ class GameState:
     @property
     def vehicles(self) -> tuple[Vehicle, ...]:
         """Vehicles in play now: known to the tracker and not destroyed."""
-        return tuple(v for v in self._vehicles.values() if v.destroyed is None)
+        return tuple(v for v in self.round_vehicles.values() if v.destroyed is None)
 
-    def vehicle(self, id: int) -> Vehicle | None:  # noqa: A002 - matches the message field name
-        """The vehicle with this id, destroyed ones included; None if never seen."""
-        return self._vehicles.get(id)
+    @property
+    def fobs(self) -> tuple[Fob, ...]:
+        """Fobs standing now: added and not removed."""
+        return tuple(f for f in self.round_fobs.values() if f.removed is None)
 
     @property
     def flags(self) -> tuple[Flag, ...]:
@@ -395,7 +420,7 @@ class GameState:
                 pending.append(msg)
         yield tuple(pending)
 
-    def _apply(self, msg: Message) -> None:  # noqa: C901 - a flat dispatch, one arm per message type
+    def _apply(self, msg: Message) -> None:  # noqa: C901, PLR0912 - a flat dispatch, one arm per message type
         match msg:
             case PlayerAdd(players=records):
                 for r in records:
@@ -407,8 +432,12 @@ class GameState:
             case PlayerUpdate(players=records):
                 self._update_players(records)
                 self._players_updated = True
+            case FobAdd(id=fid, team=team, position=pos):
+                self._add_fob(Fob(id=fid, team=team, position=pos, added=self.time))
+            case FobRemove(id=fid):
+                self._remove_fob(fid)
             case VehicleAdd(id=vid, name=name):
-                self._vehicles.setdefault(vid, Vehicle(id=vid, name=name.lower()))
+                self._add_vehicle(Vehicle(id=vid, name=name.lower()))
             case VehicleUpdate(vehicles=records):
                 self._update_vehicles(records)
             case VehicleDestroyed(id=vid):
@@ -434,13 +463,50 @@ class GameState:
 
     def _update_vehicles(self, records: list[VehicleUpdateRecord]) -> None:
         for r in records:
-            v = self._vehicles.get(r.id)
+            v = self.round_vehicles.get(r.id)
             if v is None:
                 continue  # the tracker updates only vehicles it added
             if r.team is not None:
                 v.team = r.team
             if r.health is not None:
                 v.health = r.health
+
+    def _add_vehicle(self, vehicle: Vehicle) -> None:
+        """Register a vehicle; a second add of its id fails loudly.
+
+        The tracker writes each id once: for a new vehicle, or for one
+        standing when the demo starts (realitytracker.py:838, 897).
+        """
+        if vehicle.id in self.round_vehicles:
+            msg = f"vehicle {vehicle.id} added twice"
+            raise ValueError(msg)
+        self.round_vehicles[vehicle.id] = vehicle
+
+    def _add_fob(self, fob: Fob) -> None:
+        """Register a fob; a second add of its id fails loudly.
+
+        The tracker writes each fob once: when the engine creates it, or
+        for one standing when the demo starts (realitytracker.py:983, 1001).
+        """
+        if fob.id in self.round_fobs:
+            msg = f"fob {fob.id} added twice"
+            raise ValueError(msg)
+        self.round_fobs[fob.id] = fob
+
+    def _remove_fob(self, fid: int) -> None:
+        """Mark a fob removed, kept for `fob(id)`; a stray removal fails loudly.
+
+        The tracker writes every fob standing at the demo's start, so each
+        removal has its add, and writes a removal once (realitytracker.py:991).
+        """
+        fob = self.round_fobs.get(fid)
+        if fob is None:
+            msg = f"fob {fid} removed, never added"
+            raise ValueError(msg)
+        if fob.removed is not None:
+            msg = f"fob {fid} removed twice"
+            raise ValueError(msg)
+        fob.removed = self.time
 
     def _destroy(self, vid: int) -> None:
         """Keep the vehicle as of its `VehicleDestroyed`, who was inside included.
@@ -452,7 +518,7 @@ class GameState:
         1606): the vehicle vanished. A frame with no
         `PlayerUpdate` can't tell, so its removals read as destructions.
         """
-        v = self._vehicles.get(vid)
+        v = self.round_vehicles.get(vid)
         if v is not None and v.destroyed is None:
             v.destroyed = v.snapshot()
             v.vanished = self._players_updated
@@ -522,7 +588,7 @@ class GameState:
         """Move a player to the vehicle and seat an update writes, both sides."""
         vehicle = None
         if seat.id >= 0:  # negative: out of any vehicle
-            vehicle = self._vehicles.get(seat.id)
+            vehicle = self.round_vehicles.get(seat.id)
             if vehicle is None:
                 msg = f"{p.name!r} seated in vehicle {seat.id}, never added"
                 raise ValueError(msg)

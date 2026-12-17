@@ -18,6 +18,8 @@ from prdemos._messages import (
     FlagList,
     FlagListRecord,
     FlagUpdate,
+    FobAdd,
+    FobRemove,
     Kill,
     PlayerRemove,
     PlayerUpdate,
@@ -227,8 +229,7 @@ class TestVehicles:
             ]
         )
         assert state.vehicles == ()
-        tank = state.vehicle(7)
-        assert tank is not None
+        tank = state.round_vehicles[7]
         assert tank.destroyed is not None
         (inside,) = tank.destroyed.occupants
         assert (inside.nick, inside.vehicle) == (
@@ -237,9 +238,40 @@ class TestVehicles:
         )
         assert (tank.destroyed.team, tank.occupants) == (2, ())
 
+    def test_a_vehicle_added_twice_fails_loudly(self):
+        with pytest.raises(ValueError, match="added twice"):
+            walk([TANK, TANK])
+
     def test_a_seat_in_a_vehicle_never_added_fails_loudly(self):
         with pytest.raises(ValueError, match="never added"):
             walk([joins(3, "a"), enters(3, 7, 0)])
+
+
+FOB = FobAdd(id=40, team=1, position=Position(100, 20, -300))
+
+
+class TestFobs:
+    def test_a_removed_fob_leaves_fobs_and_keeps_its_times(self):
+        state = walk([FOB, Ticks(ticks=25), FobRemove(id=40)])
+        fob = state.round_fobs[40]
+        assert state.fobs == ()
+        assert (fob.team, fob.position) == (1, Position(100, 20, -300))
+        assert (fob.added, fob.removed) == (0.0, pytest.approx(1.0))
+
+    def test_a_fob_added_twice_fails_loudly(self):
+        with pytest.raises(ValueError, match="added twice"):
+            walk([FOB, FOB])
+
+    @pytest.mark.parametrize(
+        ("stream", "error"),
+        [
+            ([FobRemove(id=40)], "never added"),
+            ([FOB, FobRemove(id=40), FobRemove(id=40)], "removed twice"),
+        ],
+    )
+    def test_a_stray_removal_fails_loudly(self, stream, error):
+        with pytest.raises(ValueError, match=error):
+            walk(stream)
 
 
 class TestFlags:

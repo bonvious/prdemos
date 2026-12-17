@@ -5,6 +5,7 @@ from prdemos._factions import Faction, faction_name
 from prdemos._flag_table import ConfigFlag
 from prdemos._game_state import (
     Flag,
+    Fob,
     GameState,
     Player,
     PlayerSnapshot,
@@ -84,6 +85,7 @@ __all__ = [
     "FlagList",
     "FlagListRecord",
     "FlagUpdate",
+    "Fob",
     "FobAdd",
     "FobRemove",
     "GameState",
