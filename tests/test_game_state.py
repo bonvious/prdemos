@@ -57,8 +57,8 @@ class TestSteps:
         details = replace(server_details(), round_length=14400, briefing_time=300)
         state = GameState([details, Ticks(ticks=25)])
         assert state.clock is None  # nothing read yet
-        clocks = [state.clock for _ in state]
-        assert clocks == [14700.0, pytest.approx(14699.0)]
+        clocks = [(state.clock, state.clock_text) for _ in state]
+        assert clocks == [(14700.0, "4:05:00"), (pytest.approx(14699.0), "4:04:59")]
 
     def test_a_second_loop_does_not_replay(self):
         state = GameState([Ticks(ticks=8), Ticks(ticks=8)])

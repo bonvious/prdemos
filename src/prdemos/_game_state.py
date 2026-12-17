@@ -11,6 +11,7 @@ Tracker timing).
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, fields
+from datetime import timedelta
 from enum import StrEnum, auto
 from pathlib import Path
 from typing import Self
@@ -429,6 +430,16 @@ class GameState(Iterator[tuple[Message, ...]]):
         if self._clock_start is None:
             return None
         return self._clock_start - self.time
+
+    @property
+    def clock_text(self) -> str | None:
+        """The round clock as the tracker viewer shows it, `4:04:59`.
+
+        Whole seconds, rounded down like the viewer. None before `ServerDetails`.
+        """
+        if self.clock is None:
+            return None
+        return str(timedelta(seconds=int(self.clock)))
 
     @property
     def bleeding_team(self) -> int | None:

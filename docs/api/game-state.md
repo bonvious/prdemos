@@ -12,7 +12,7 @@ print(peak, "players at most;", len(state.round_fobs), "FOBs")
 
 `prd.GameState.read(path)` reads a demo file; `prd.GameState(messages)` takes messages already read, such as `prd.parse(data)` or a filtered stream. Either way it is a round as of one moment: its players, vehicles, FOBs and flags, updated in place as it walks the demo one frame at a time. A frame is everything between two `Ticks`: `state.frame` counts the `Ticks` seen and `state.time` is seconds since the first message. `state.grid` is the map grid (`prd.MapGrid`), from `ServerDetails.map_size`, and None if the demo omits it.
 
-`state.clock` is the seconds left on the round clock, the countdown the tracker viewer shows: the time limit plus the briefing, counted down from the demo's start, so it reads the time limit as the briefing ends. `str(timedelta(seconds=int(state.clock)))` prints it as the viewer does, `4:04:59`. None before `ServerDetails`. The briefing part is the viewer's convention, unverified against the in-game timer.
+`state.clock` is the seconds left on the round clock, the countdown the tracker viewer shows: the time limit plus the briefing, counted down from the demo's start, so it reads the time limit as the briefing ends. `state.clock_text` is the same as the viewer prints it, `4:04:59`, rounded down to the second. None before `ServerDetails`. The briefing part is the viewer's convention, unverified against the in-game timer.
 
 `GameState` is an iterator, not an iterable: one pass, forward only, no seeking. Each step applies the next frame, so `next(state)` takes one step and a `for` loop walks the round. A second loop continues where the first stopped instead of replaying the round.
 
