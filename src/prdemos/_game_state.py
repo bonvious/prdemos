@@ -14,6 +14,7 @@ from dataclasses import dataclass, field, fields
 from enum import StrEnum, auto
 
 from prdemos._flag_table import ALWAYS_CAPTURABLE, ConfigFlag, layer_flags
+from prdemos._grid import MapGrid
 from prdemos._messages import (
     TICKS_UNIT_SECONDS,
     FlagList,
@@ -317,6 +318,8 @@ class GameState:
         self._vehicles: dict[int, Vehicle] = {}  # id -> vehicle, destroyed included
         self._flags: dict[int, Flag] = {}  # id -> flag, in the tracker's order
         self._map: MapInfo | None = None  # from ServerDetails
+        # The map grid, from ServerDetails; None if the demo omits the map size
+        self.grid: MapGrid | None = None
         # The flags' configs by id; None until listed or when unknown
         self._layer: dict[int, ConfigFlag] | None = None
         self._players_updated = False  # this frame's PlayerUpdate has come
@@ -410,8 +413,9 @@ class GameState:
                 self._update_vehicles(records)
             case VehicleDestroyed(id=vid):
                 self._destroy(vid)
-            case ServerDetails(map=info):
+            case ServerDetails(map=info, map_size=size):
                 self._map = info
+                self.grid = None if size is None else MapGrid(size)
             case FlagList(flags=records):
                 self._list_flags(records)
             case FlagUpdate(id=fid, new_owner=owner):

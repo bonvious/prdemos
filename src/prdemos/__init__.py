@@ -13,6 +13,7 @@ from prdemos._game_state import (
     VehicleSeat,
     VehicleSnapshot,
 )
+from prdemos._grid import GridRef, MapGrid
 from prdemos._messages import (
     CacheAdd,
     CacheAddRecord,
@@ -86,9 +87,11 @@ __all__ = [
     "FobAdd",
     "FobRemove",
     "GameState",
+    "GridRef",
     "IntelChange",
     "Kill",
     "KitAllocated",
+    "MapGrid",
     "MapInfo",
     "Message",
     "Player",

@@ -8,7 +8,7 @@ for messages in state.advance():
     print(state.frame, state.time, len(messages))
 ```
 
-`prd.GameState(messages)` walks a demo one frame at a time. A frame is the messages between two `Ticks`. Each step of `advance()` yields that frame's messages as a tuple, with the state already updated by them: `state.frame` counts the `Ticks` seen and `state.time` is seconds since the first message. Forward only, no seeking.
+`prd.GameState(messages)` walks a demo one frame at a time. A frame is the messages between two `Ticks`. Each step of `advance()` yields that frame's messages as a tuple, with the state already updated by them: `state.frame` counts the `Ticks` seen and `state.time` is seconds since the first message. Forward only, no seeking. `state.grid` is the map grid (`prd.MapGrid`), from `ServerDetails.map_size`, and None if the demo omits it.
 
 ## Players
 
