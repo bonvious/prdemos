@@ -6,6 +6,7 @@ list of entries holds them as `<Message>Record` objects. Single-entry messages
 carry the entry's fields directly.
 """
 
+import math
 from dataclasses import dataclass
 from typing import ClassVar, NamedTuple
 
@@ -14,6 +15,20 @@ class Position(NamedTuple):
     x: int  # east/west
     y: int  # vertical (altitude)
     z: int  # north/south
+
+    def slant_range(self, to: Position) -> float:
+        """Straight distance between positions through the air in bf meters.
+
+        Tracker truncates to whole meters, hence the precision of ~3.5m.
+        """
+        return math.dist(self, to)
+
+    def ground_range(self, to: Position) -> float:
+        """Distance on the map between positions, ignoring altitude, in bf meters.
+
+        Tracker truncates to whole meters, hence the precision of ~2.8m.
+        """
+        return math.hypot(self.x - to.x, self.z - to.z)
 
 
 class TeamSquad(NamedTuple):

@@ -21,7 +21,19 @@ class Faction(StrEnum):
     `details.opfor_team == Faction.TALIBAN` and `match` work without
     conversion. The message fields stay `str`: an old or custom layer can
     carry a name that is not listed.
+
+    `Faction(name)` ignores case, as the game does: `Faction("chinsurgent")`
+    is `MILITIA`, and an unlisted name raises `ValueError`. Only the lookup
+    folds case: `in` and `==` stay exact, so `"chinsurgent" in Faction` is
+    false and `Faction("chinsurgent") == "chinsurgent"` too.
     """
+
+    @classmethod
+    def _missing_(cls, value: object) -> Faction | None:
+        # Called by `Faction(value)` when no value matches exactly
+        if isinstance(value, str):
+            return _BY_FOLDED.get(value.casefold())
+        return None
 
     # Modern armies
     BRITAIN = "GB"
@@ -104,7 +116,7 @@ _DISPLAY_NAMES: dict[Faction, str] = {
     Faction.POLAND_MOON: "US Space Force",
 }
 
-_BY_FOLDED = {str(f).casefold(): name for f, name in _DISPLAY_NAMES.items()}
+_BY_FOLDED: dict[str, Faction] = {f.casefold(): f for f in Faction}
 
 
 def faction_name(name: str) -> str:
@@ -116,4 +128,5 @@ def faction_name(name: str) -> str:
     their modern faction's name (`GB82` and `GB` are both "British Armed
     Forces"): the map tells the era.
     """
-    return _BY_FOLDED.get(name.casefold(), name)
+    faction = _BY_FOLDED.get(name.casefold())
+    return name if faction is None else _DISPLAY_NAMES[faction]
