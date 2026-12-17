@@ -12,6 +12,8 @@ from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, fields
 from enum import StrEnum, auto
+from pathlib import Path
+from typing import Self
 
 from prdemos._flag_table import ALWAYS_CAPTURABLE, ConfigFlag, layer_flags
 from prdemos._grid import MapGrid
@@ -31,12 +33,14 @@ from prdemos._messages import (
     PlayerVehicle,
     Position,
     ServerDetails,
+    TeamSquad,
     Ticks,
     VehicleAdd,
     VehicleDestroyed,
     VehicleUpdate,
     VehicleUpdateRecord,
 )
+from prdemos._reader import read
 from prdemos._vehicles import VehicleType, vehicle_type
 
 _DOWN_HEALTH = -2  # the tracker writes it for a man down (damage outside 0-100)
@@ -76,10 +80,23 @@ class Status(StrEnum):
 
 
 class _Named:
-    """Prefix and nick from `name`, shared by `Player` and `PlayerSnapshot`."""
+    """Fields derived from the stored ones, shared by `Player` and `PlayerSnapshot`."""
 
     __slots__ = ()
     name: str
+    team: int
+    squad: int
+
+    @property
+    def team_squad(self) -> TeamSquad | None:
+        """The squad as rallies, squad names and orders name it; None out of one.
+
+        None before the first team assignment and without a squad, the
+        commander included: those messages only name squads 1-9.
+        """
+        if self.team == 0 or self.squad == 0:
+            return None
+        return TeamSquad(team=self.team, squad=self.squad)
 
     @property
     def prefix(self) -> str:
@@ -129,6 +146,10 @@ class Player(_Named):
     # The vehicle's, when in one (realitytracker.py:521); written only when
     # it moves, so up to an update old
     position: Position | None = None
+    # The kit template the soldier wears, as written: None before the first.
+    # Written only while up (realitytracker.py:535) and kept through down and
+    # death, so read it with `status`: the kit last worn
+    kit: str | None = None
     # The last snapshot, until a field changes
     _snapshot: PlayerSnapshot | None = field(default=None, init=False, repr=False)
 
@@ -156,6 +177,7 @@ class Player(_Named):
                 kills=self.kills,
                 deaths=self.deaths,
                 position=self.position,
+                kit=self.kit,
             )
         return self._snapshot
 
@@ -191,6 +213,7 @@ class PlayerSnapshot(_Named):
     kills: int = 0
     deaths: int = 0
     position: Position | None = None
+    kit: str | None = None
 
 
 _UNSET = object()  # no value yet: a field set for the first time
@@ -347,6 +370,8 @@ class GameState(Iterator[tuple[Message, ...]]):
         self._map: MapInfo | None = None  # from ServerDetails
         # The map grid, from ServerDetails; None if the demo omits the map size
         self.grid: MapGrid | None = None
+        # The round clock's start: time limit plus briefing, from ServerDetails
+        self._clock_start: float | None = None
         # The flags' configs by id; None until listed or when unknown
         self._layer: dict[int, ConfigFlag] | None = None
         self._players_updated = False  # this frame's PlayerUpdate has come
@@ -393,6 +418,19 @@ class GameState(Iterator[tuple[Message, ...]]):
         return self._flags.get(id)
 
     @property
+    def clock(self) -> float | None:
+        """Seconds left on the round clock, as the tracker viewer shows it.
+
+        The time limit plus the briefing, counted down from the demo's start
+        (the viewer's `js/main.js:294`), so it reads the time limit as the
+        briefing ends. None before `ServerDetails`. Not clamped: the round
+        ends at 0, so a negative clock is bad data.
+        """
+        if self._clock_start is None:
+            return None
+        return self._clock_start - self.time
+
+    @property
     def bleeding_team(self) -> int | None:
         """The team the flags make bleed now, 0 for none; None when unknown.
 
@@ -401,6 +439,11 @@ class GameState(Iterator[tuple[Message, ...]]):
         start: the ledger applies it.
         """
         return self._bleeding_team
+
+    @classmethod
+    def read(cls, path: str | Path) -> Self:
+        """The state of the demo at `path`, before its first step."""
+        return cls(read(path))
 
     def __next__(self) -> tuple[Message, ...]:
         """The next step's messages, the closing Ticks excluded.
@@ -448,8 +491,11 @@ class GameState(Iterator[tuple[Message, ...]]):
                 self._update_vehicles(records)
             case VehicleDestroyed(id=vid):
                 self._destroy(vid)
-            case ServerDetails(map=info, map_size=size):
+            case ServerDetails(
+                map=info, map_size=size, round_length=limit, briefing_time=briefing
+            ):
                 self._map = info
+                self._clock_start = limit + briefing
                 self.grid = None if size is None else MapGrid(size)
             case FlagList(flags=records):
                 self._list_flags(records)
@@ -660,7 +706,7 @@ def _take_bleeds_enemy(areas: dict[int, int], flag: Flag, attacker: int) -> bool
 
 
 def _leave(p: Player) -> None:
-    """What the game does to a leaving player: soldier and squad gone.
+    """What the game does to a leaving player: soldier, kit and squad gone.
 
     The tracker writes nothing for a departed player, so this follows the
     game's rules instead. Team and counters stay as last written: the side
@@ -671,9 +717,10 @@ def _leave(p: Player) -> None:
     _move(p, None, None, None)
     p.squad = 0
     p.is_squad_leader = False
+    p.kit = None
 
 
-def _update(p: Player, r: PlayerUpdateRecord) -> None:
+def _update(p: Player, r: PlayerUpdateRecord) -> None:  # noqa: C901 - flat, one if per optional field, typed
     """Apply the fields an update carries; None means unchanged.
 
     The vehicle is `GameState._seat`'s: it needs the vehicles.
@@ -700,6 +747,8 @@ def _update(p: Player, r: PlayerUpdateRecord) -> None:
         p.deaths = r.deaths
     if r.position is not None:
         p.position = r.position
+    if r.kit_name is not None:
+        p.kit = r.kit_name or None  # "" is the tracker's no kit yet
 
 
 def _status(*, up: bool, health: int) -> Status:

@@ -3,14 +3,16 @@
 ## GameState
 
 ```python
-state = prd.GameState(prd.read("tracker.PRdemo"))
+state = prd.GameState.read("tracker.PRdemo")
 peak = 0
 for _ in state:  # step frame by frame
     peak = max(peak, len(state.players))
 print(peak, "players at most;", len(state.round_fobs), "FOBs")
 ```
 
-`prd.GameState(messages)` is a round as of one moment: its players, vehicles, FOBs and flags, updated in place as it walks the demo one frame at a time. A frame is everything between two `Ticks`: `state.frame` counts the `Ticks` seen and `state.time` is seconds since the first message. `state.grid` is the map grid (`prd.MapGrid`), from `ServerDetails.map_size`, and None if the demo omits it.
+`prd.GameState.read(path)` reads a demo file; `prd.GameState(messages)` takes messages already read, such as `prd.parse(data)` or a filtered stream. Either way it is a round as of one moment: its players, vehicles, FOBs and flags, updated in place as it walks the demo one frame at a time. A frame is everything between two `Ticks`: `state.frame` counts the `Ticks` seen and `state.time` is seconds since the first message. `state.grid` is the map grid (`prd.MapGrid`), from `ServerDetails.map_size`, and None if the demo omits it.
+
+`state.clock` is the seconds left on the round clock, the countdown the tracker viewer shows: the time limit plus the briefing, counted down from the demo's start, so it reads the time limit as the briefing ends. `str(timedelta(seconds=int(state.clock)))` prints it as the viewer does, `4:04:59`. None before `ServerDetails`. The briefing part is the viewer's convention, unverified against the in-game timer.
 
 `GameState` is an iterator, not an iterable: one pass, forward only, no seeking. Each step applies the next frame, so `next(state)` takes one step and a `for` loop walks the round. A second loop continues where the first stopped instead of replaying the round.
 
@@ -24,6 +26,8 @@ Each step also returns that frame's messages as a tuple: the events of the frame
 - A reconnect brings back the same `Player`, so `is` compares people. Players are keyed by nick, the name without the clan prefix: unique among connected players, and kept when a player comes back under another prefix. `player.prefix` is the prefix, "" without one, and `player.name` the name as written; a snapshot has them too.
 - `player.id` is the current slot, or the last one after leaving. Slots are reused by other players, so the id is not an identity. `state.player(id)` resolves a slot in the current frame's messages to whoever holds it now.
 - `player.status` says where the soldier is: `prd.Status.UP`, `DOWN` (can be revived), `DEAD` (spawn screen, after a death or before the first spawn) or `DISCONNECTED`. Trust it over `health`: the tracker writes health truncated, so a soldier up below 1 HP reads 0, and -2 for a man down.
+- `player.kit` is the kit template the soldier wears, as written (`cf_officer`, `cf_medic_alt`), None before the first. The tracker writes it only while up and keeps it through down and death, so read it with `status`: on a dead player it is the kit last worn. Leaving clears it. `KitAllocated` is a different thing: the game fires it only for limited kits, as requested, not as worn.
+- `player.team_squad` is the squad as rallies, squad names and SL orders name it, a `TeamSquad` to compare with their `team_squad`; None without a team or a squad, the commander included, as those messages only name squads 1-9.
 - A field the tracker never wrote holds the tracker's own default: 0 for team, squad, health and the score counters, `DEAD` for status.
 - `player.vehicle` is the live `Vehicle` the player is in, None on foot, with `seat_number` and `seat_name`. In a snapshot, `vehicle` is a `VehicleSeat`: the vehicle's id and the seat, never the live vehicle. The seat number is a kind, not an index: 0 driver or pilot, 1 a gun, cupola or UAV, 2 any other seat.
 - A departed player has no soldier, no vehicle and no squad, which the game does to a leaving player and the tracker doesn't write. Team and score counters stay as last written.

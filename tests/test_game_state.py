@@ -1,6 +1,6 @@
 """Tests for the game state walk, on synthetic streams."""
 
-from dataclasses import fields
+from dataclasses import fields, replace
 
 import pytest
 from streams import TANK, enters, gets_out, joins, server_details
@@ -25,6 +25,7 @@ from prdemos._messages import (
     PlayerUpdate,
     PlayerUpdateRecord,
     Position,
+    TeamSquad,
     Ticks,
     VehicleDestroyed,
     VehicleUpdate,
@@ -52,6 +53,13 @@ class TestSteps:
             ((), 2),
         ]
 
+    def test_the_clock_counts_down_from_time_limit_plus_briefing(self):
+        details = replace(server_details(), round_length=14400, briefing_time=300)
+        state = GameState([details, Ticks(ticks=25)])
+        assert state.clock is None  # nothing read yet
+        clocks = [state.clock for _ in state]
+        assert clocks == [14700.0, pytest.approx(14699.0)]
+
     def test_a_second_loop_does_not_replay(self):
         state = GameState([Ticks(ticks=8), Ticks(ticks=8)])
         first = list(state)
@@ -66,12 +74,19 @@ def walk(messages: list) -> GameState:
 
 
 WOUNDED_IN_SQUAD = PlayerUpdateRecord(
-    id=3, team=1, squad=4, is_squad_leader=True, health=-2, kills=5, score=40
+    id=3,
+    team=1,
+    squad=4,
+    is_squad_leader=True,
+    health=-2,
+    kills=5,
+    score=40,
+    kit_name="cf_officer",
 )
 
 
 class TestPlayers:
-    def test_leaving_clears_soldier_and_squad(self):
+    def test_leaving_clears_soldier_kit_and_squad(self):
         state = walk(
             [
                 joins(3, "a"),
@@ -83,6 +98,7 @@ class TestPlayers:
         (a,) = state.everyone
         s = a
         assert (s.health, s.vehicle, s.squad, s.is_squad_leader) == (0, None, 0, False)
+        assert (s.kit, s.team_squad) == (None, None)
         assert s.status is Status.DISCONNECTED
         assert (s.team, s.kills, s.score) == (1, 5, 40)
 
@@ -106,6 +122,38 @@ class TestPlayers:
         assert after is before
         s = after
         assert (s.id, s.team, s.health, s.squad, s.kills) == (7, 2, 0, 0, 0)
+
+
+class TestSquadAndKit:
+    def test_team_squad_names_the_squad_as_rallies_do(self):
+        state = walk([joins(3, "a"), PlayerUpdate(players=[WOUNDED_IN_SQUAD])])
+        (a,) = state.players
+        assert a.team_squad == TeamSquad(team=1, squad=4)
+        a_alone = PlayerUpdate(players=[PlayerUpdateRecord(id=3, squad=0)])
+        assert walk([joins(3, "a"), a_alone]).players[0].team_squad is None
+
+    def test_the_kit_last_worn_stays_through_death(self):
+        # The tracker writes the kit only while up, so death leaves it.
+        state = walk(
+            [
+                joins(3, "a"),
+                PlayerUpdate(
+                    players=[
+                        PlayerUpdateRecord(
+                            id=3, is_alive=True, health=100, kit_name="cf_medic"
+                        )
+                    ]
+                ),
+                PlayerUpdate(players=[PlayerUpdateRecord(id=3, is_alive=False)]),
+            ]
+        )
+        (a,) = state.players
+        assert (a.status, a.kit) == (Status.DEAD, "cf_medic")
+
+    def test_an_empty_kit_is_none(self):
+        # The tracker's dump at the demo's start writes "" for no kit yet.
+        no_kit = PlayerUpdate(players=[PlayerUpdateRecord(id=3, kit_name="")])
+        assert walk([joins(3, "a"), no_kit]).players[0].kit is None
 
 
 def status_after(*records: PlayerUpdateRecord) -> Status:
@@ -169,6 +217,7 @@ class TestSnapshot:
             kills=5,
             deaths=2,
             position=Position(1, 2, 3),
+            kit="cf_officer",
         )
         live = {f.name for f in fields(Player) if f.init}
         same = live - {"vehicle", "seat_number", "seat_name"}

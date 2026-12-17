@@ -5,7 +5,7 @@
 ```python
 import prdemos as prd
 
-state = prd.GameState(prd.read("tracker.PRdemo"))
+state = prd.GameState.read("tracker.PRdemo")
 for messages in state:
     for msg in messages:
         match msg:
