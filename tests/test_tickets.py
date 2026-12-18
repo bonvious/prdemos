@@ -6,6 +6,7 @@ from streams import TANK, enters, gets_out, joins, server_details
 from prdemos import (
     ConfigFlag,
     Status,
+    VehicleSeat,
 )
 from prdemos._messages import (
     FlagList,
@@ -405,6 +406,30 @@ class TestVehicleTickets:
             ("Death", 2, -1, 286, "c", "b", False),
         ]
         assert result.uncharged == ()
+
+    def test_a_down_keeps_the_seat_the_game_took_the_victim_out_of(self):
+        # C is shot out of the gun of a tank that survives; A got out first.
+        result = play(
+            TANK_IN_PLAY,
+            [gets_out(A)],
+            [
+                kill(A),
+                TicketsTeam1(tickets=299),
+                kill(C),
+                TicketsTeam1(tickets=298),
+                killed_outright(A),
+                dies_inside(C),
+            ],
+        )
+        seats = {
+            e.cause.victim.nick: e.cause.seat
+            for e in result.entries
+            if isinstance(e.cause, Down)
+        }
+        assert seats == {
+            "a": None,
+            "c": VehicleSeat(id=7, seat_number=1, seat_name="seat"),
+        }
 
     def test_an_empty_vehicle_names_its_last_driver(self):
         result = play(

@@ -24,6 +24,7 @@ from prdemos._game_state import (
     GameState,
     PlayerSnapshot,
     Status,
+    VehicleSeat,
     VehicleSnapshot,
     enemy_of,
 )
@@ -104,6 +105,10 @@ class Down:
     # or the tracker wrote '?' because the game gave no weapon
     weapon: str | None
     revivable: bool  # False when killed outright: no revive was possible
+    # The vehicle and seat the victim was in the frame before; None on foot.
+    # The game takes a dead soldier out of their vehicle in the frame of the
+    # drop, so `victim` is never in one
+    seat: VehicleSeat | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -569,10 +574,14 @@ class _TicketTracer:
                 # The victim as of the frame before: leaving clears the squad
                 return [self._death(before, disconnected=True)]
             case Status.UP, Status.DOWN, PlayerSnapshot():
-                self._downs[nick] = self._down(after, kill, revivable=True)
+                self._downs[nick] = self._down(
+                    after, before.vehicle, kill, revivable=True
+                )
                 return [_Pending(loss=self._downs[nick], killed=kill is not None)]
             case Status.UP, Status.DEAD, PlayerSnapshot():
-                self._downs[nick] = self._down(after, kill, revivable=False)
+                self._downs[nick] = self._down(
+                    after, before.vehicle, kill, revivable=False
+                )
                 down = _Pending(loss=self._downs[nick], killed=kill is not None)
                 return [down, self._death(after, disconnected=False)]
             case Status.DOWN, Status.DEAD, PlayerSnapshot():
@@ -583,7 +592,12 @@ class _TicketTracer:
                 return []
 
     def _down(
-        self, victim: PlayerSnapshot, kill: Kill | None, *, revivable: bool
+        self,
+        victim: PlayerSnapshot,
+        seat: VehicleSeat | None,
+        kill: Kill | None,
+        *,
+        revivable: bool,
     ) -> Down:
         attacker = self._state.player(kill.attacker) if kill else None
         weapon = kill.weapon if kill and kill.weapon != UNKNOWN_WEAPON else None
@@ -594,6 +608,7 @@ class _TicketTracer:
             attacker=attacker.snapshot() if attacker else None,
             weapon=weapon,
             revivable=revivable,
+            seat=seat,
         )
 
     def _death(self, victim: PlayerSnapshot, *, disconnected: bool) -> _Pending:
