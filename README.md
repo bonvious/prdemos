@@ -57,7 +57,7 @@ for _ in state:  # step frame by frame
 print(len(state.players), "players,", len(state.fobs), "FOBs")
 ```
 
-### Ticket ledger (in development)
+### Tickets module (in development)
 
 `prdemos.tickets.ledger(demo)` explains every ticket change of a round as a typed entry: who went down, who died, which vehicles and flags were lost, when a team bled, what is still unexplained. Details: [docs/api/tickets.md](docs/api/tickets.md).
 
