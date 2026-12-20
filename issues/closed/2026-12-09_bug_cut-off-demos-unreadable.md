@@ -44,15 +44,16 @@ Across the 26,728 demos in the analysis database (49 with parse errors): **[test
 - Crashed rounds are intact zlib streams without `RoundEnd`. About half end mid-message (29 of a random 60 of the 398 incomplete rounds). The old parser dropped that partial message silently.
 - 7 files are zlib streams cut off at a multiple of 4096 bytes: the zipped file itself was cut mid-write or mid-copy. This is the `Error -5` of this issue.
 - 30 files (`Error -3 unknown compression method`) hold only zero bytes. Nothing can be read from them.
-- 2 files are intact zlib, but their messages lose sync partway: 13 and 133 stray bytes, one a copy of an earlier message's tail. Valid messages resume after the gap and run to the end of the file. The parser crashed on them with a bare `struct.error`.
+- 4 files are intact zlib, but their messages lose sync partway. In the 2 measured, 13 and 133 stray bytes, one a copy of an earlier message's tail, then valid messages resume and run to the end of the file. The parser crashed on 2 with a bare `struct.error`. The other 2 parsed, and their garbage messages broke the game state code instead.
 - 7 files of 8 bytes are valid empty streams: an empty demo, not damage.
 
 ### Fix
 
-- `read()` decompresses with `zlib.decompressobj()` in 64 KiB chunks, so a cut-off stream yields everything before the cut.
-- `parse_messages()` raises `DemoError` when data ends mid-message or holds an empty message, and `parse()` raises it when a whole message's body doesn't parse. Both name the byte offset.
-- `read()` yields every whole message before the damage, then raises `DemoError` (exported as `prdemos.DemoError`) naming the cause and how many messages it read. For a cut-off stream the cause is the cut, not the partial message it leaves.
-- Deflate often notices corruption only at its end-of-stream checksum, and the message stream has no checksum. Garbage before the point where damage is detected can still come out as `UnknownMessage` or wrong values.
-- Speed is unchanged: 2.28 s best against 2.23 s before on a 69,598-message demo. **[tested: `scripts/bench_read.py`]** All 31 intact local demos read without error. **[tested]**
-- Tests: `test_read_crashed_round_yields_whole_messages_then_raises`, `test_read_cut_off_file_yields_whole_messages_then_raises`, and two parser tests for a mid-message end and a malformed body.
-- Not done: `docs/api/reader.md` lacks `DemoError`. Resyncing past mid-file damage was not attempted.
+- `read()` decompresses with one `zlib.decompressobj()` call, which returns all a cut-off stream holds where `zlib.decompress()` raises. No demo in the database is corrupt inside its stream, so decompressing in chunks to keep output before a zlib error would buy nothing.
+- `parse_messages()` raises `DemoError` when data ends mid-message or holds an empty message. `parse()` raises it when a known type's body doesn't parse, or when its parser reads more or less than the whole body. Each names the byte offset.
+- The exact-read check is the desync detector: a misplaced boundary almost never leaves a body its parser reads exactly. It fires 700 bytes before the first unknown type byte in both measured desyncs, and 400 KB earlier than the parse crash in one. None of 431 intact demos trips it. **[tested]**
+- `read()` yields every whole message before the damage, then raises `DemoError` (exported as `prdemos.DemoError`) with the cause and byte offset, not the path: the caller has it. For a cut-off stream the cause is the cut, not the partial message it leaves.
+- The message stream has no checksum, so messages right before the detected damage can hold garbage. In one desync demo the damage starts inside a `PlayerUpdate` that parses exactly, and its garbage still reaches the caller.
+- Speed is unchanged: 1.98 s best against 2.01 s before on a 69,598-message demo. **[tested: `scripts/bench_read.py`]**
+- Tests: `test_read_crashed_round_yields_whole_messages_then_raises`, `test_read_cut_off_file_yields_whole_messages_then_raises`, and parser tests for a mid-message end, a body that doesn't parse and a body with bytes left over.
+- `docs/api/reader.md` and `docs/api/parser.md` document `DemoError`. Resyncing past a desync is in the backlog.

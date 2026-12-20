@@ -4,6 +4,8 @@ import struct
 import zlib
 from pathlib import Path
 
+import pytest
+
 import prdemos as prd
 from prdemos._parser import (
     Buffer,
@@ -119,9 +121,7 @@ class TestParseMessages:
     def test_parse_messages_yields_type_and_payload(self):
         raw = message_bytes(0xF1, b"\x03")
         msgs = list(parse_messages(raw))
-        assert len(msgs) == 1
-        assert msgs[0][0] == 0xF1
-        assert msgs[0][1] == b"\x03"
+        assert msgs == [(0, 0xF1, b"\x03")]
 
     def test_parse_messages_multiple(self):
         kill_payload = b"\x01\x02ak\x00"
@@ -132,8 +132,31 @@ class TestParseMessages:
     def test_parse_messages_empty_payload(self):
         raw = message_bytes(0xF0)
         msgs = list(parse_messages(raw))
-        assert len(msgs) == 1
-        assert msgs[0][0] == 0xF0
+        assert msgs == [(0, 0xF0, b"")]
+
+
+class TestDamage:
+    KILL = b"\x01\x02ak\x00"
+
+    def test_data_ending_mid_message_raises_after_whole_messages(self):
+        raw = message_bytes(0xF1, b"\x01") + message_bytes(0x50, self.KILL)
+        msgs = []
+        with pytest.raises(prd.DemoError, match="mid-message at byte 4"):
+            msgs.extend(prd.parse(raw[:-2]))
+        assert msgs == [prd.Ticks(ticks=1)]
+
+    def test_body_its_parser_cannot_read_raises(self):
+        raw = message_bytes(0x50, self.KILL[:-1])
+        with pytest.raises(prd.DemoError, match="malformed message 0x50 at byte 0"):
+            list(prd.parse(raw))
+
+    def test_body_with_bytes_left_over_raises_before_yielding_it(self):
+        # How a desync shows: a frame boundary in the wrong place.
+        raw = message_bytes(0xF1, b"\x01") + message_bytes(0x50, self.KILL + b"\x07")
+        msgs = []
+        with pytest.raises(prd.DemoError, match="6-byte body, its parser read 5"):
+            msgs.extend(prd.parse(raw))
+        assert msgs == [prd.Ticks(ticks=1)]
 
 
 class TestServerDetails:
