@@ -1,8 +1,10 @@
-# Hard cases
+# Spike: ledger hard cases
+
+Slice 11 of the ticket ledger spec, split out when the rest of the spec closed.
 
 ## Parent spec
 
-`spec.md` in this folder. Design: `design.md` in this folder (Mechanism, Known gaps). Open question: `issues/2026-12-15_grill_ledger-implementation.md`, branch 4.
+`issues/closed/2026-12-13_ticket-ledger/spec.md`. Design: `design.md` beside it (Mechanism, Known gaps). Open question: `issues/closed/2026-12-15_grill_ledger-implementation.md`, branch 4.
 
 ## What to build
 
@@ -11,7 +13,7 @@ Decide, from pub numbers, which rare soldier cases earn a rule. Slice 7 leaves t
 ## Cases
 
 - A ticket whose kind is certain but whose victim is not (several changes of one kind, fewer tickets): `Death` or `Down` with `victim` None and `candidates`, or `Unexplained` as now. Where `candidates` would live on `Down` and `Death`.
-- A down written with health 0 reads as dead, so its later death ticket is `Unexplained` (`docs/internals/facts.md`); the ticket count in its frame could tell it apart.
+- A down written with health 0 reads as dead, so its later death ticket is `Unexplained` (`dev/facts.md`); the ticket count in its frame could tell it apart.
 - Status changes left without a ticket outside round end.
 
 ## Pub counts

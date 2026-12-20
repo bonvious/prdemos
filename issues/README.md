@@ -1,8 +1,12 @@
 # Issues
 
-Local issue tracker and work log, one markdown file per issue. Issues are logs: they may go stale and are never maintained after closing. Anything that must stay current and readable belongs in `docs/`.
+Local issue tracker and work log, one markdown file per issue. Issues are logs: they may go stale and are never maintained after closing. Anything that must stay current and readable belongs in `docs/` (users) or `dev/` (contributors).
 
 Location is the only state: anything outside a `closed/` folder is open.
+
+## Issues and backlog
+
+Both hold open work, and neither is a commitment: making a file promises nothing. A backlog line is an issue small enough for one line; give it a file once it needs room for evidence, a log or a plan. Records (decisions, grills, designs, spike findings) are exhaust kept for the record: close them the day they are settled.
 
 ## Naming
 

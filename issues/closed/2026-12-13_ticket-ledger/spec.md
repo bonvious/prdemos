@@ -149,3 +149,5 @@ Every ticket change in the demo appears in the ledger exactly once. What can't b
 - Facts observed in one 64-player AAS demo (the one-frame lag on about 7% of final deaths, the share of outright deaths, commander detection) should be confirmed on more demos during implementation.
 - Idea, not part of this spec: a `ticket-audit` command that runs the ledger over a demo collection and reports the unexplained share per demo, as a regression check.
 - The analysis notebook that started this keeps its own cells until the ledger exists. Afterwards it should switch to the library.
+
+Closed 2026-12-20 with every slice done but slice 11, which moved out to `issues/2026-12-13_spike_ledger-hard-cases.md`.

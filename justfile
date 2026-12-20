@@ -14,3 +14,19 @@ check-fix:
     uv run ruff format
 
 quality: check-fix test
+
+# Build the wheel and sdist into dist/
+build:
+    uv build
+
+# Bump the version: just bump patch|minor|major
+bump PART:
+    uv version --bump {{PART}}
+
+# Serve the docs site locally with live reload
+docs:
+    uv run --group docs zensical serve
+
+# Build the docs site into site/
+docs-build:
+    uv run --group docs zensical build --clean

@@ -30,7 +30,7 @@ No backward compatibility needed (pre-1.0).
 
 - `src/prdemos/_messages.py`, `_parser.py`, `__init__.py`
 - `README.md` (time section, message table)
-- `docs/notes.md`, `docs/protocol-discrepancies.md`, `docs/tickets.md` wording
+- `dev/notes.md`, `docs/protocol-discrepancies.md`, `docs/tickets.md` wording
 - Tests that reference `Ticks.ticks`
 
 ## Related

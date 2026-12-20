@@ -52,6 +52,6 @@ Update: all four are the same kind. The victim went from alive straight to 0 (no
 
 ## Leavers (2026-12-14)
 
-Alive leavers cost a ticket the ledger leaves `Unexplained`: 15, 11, 15 of the unexplained -1s sit next to one. Split off as `2026-12-13_ticket-ledger/2d-leavers.md`.
+Alive leavers cost a ticket the ledger leaves `Unexplained`: 15, 11, 15 of the unexplained -1s sit next to one. Split off as `issues/closed/2026-12-13_ticket-ledger/closed/2d-leavers.md`.
 
 Update 2 (correction): the `Kill` is not late, the drop is not real. Health is written truncated to an integer (`realitytracker.py:486`), so a soldier left below 1 HP shows as 0 while alive. In all four cases the 0 is rewritten every 3-4 frames (the hidden value keeps falling) and the vehicle exit comes at the `Kill` frame. The death happens at the `Kill`, and the n-2/n-11/n-16 offsets are bleed time, not latency. Fix direction: a 0 is not a death on its own; the `Kill` is the down, and an alive-to-0 drop is a death only when no later 0 rewrite shows the soldier still alive.

@@ -1,6 +1,6 @@
 # Ticket cases
 
-When the ledger can pair a ticket with the status change that caused it. For the grill in `issues/2026-12-14_grill_ledger-mechanism.md`.
+When the ledger can pair a ticket with the status change that caused it. For the grill in `issues/closed/2026-12-14_grill_ledger-mechanism.md`.
 
 ## Timing
 
@@ -37,5 +37,5 @@ frame f:    Tickets       A's team -1
 
 - 26, 4, 9 downs with no ticket. By the game code every down costs one.
 - 1, 0, 1 tickets with no status change.
-- Why down to dead is sometimes late: `issues/2026-12-14_spike_true-death-lead.md`.
+- Why down to dead is sometimes late: `issues/closed/2026-12-14_spike_true-death-lead.md`.
 - Custom event rules (one-life events) may change costs.

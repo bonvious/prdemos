@@ -1,6 +1,6 @@
 # Game version and bleed rules
 
-The ticket ledger decides when a team bleeds (`2026-12-13_ticket-ledger/design.md`, Known gaps) from bleed rules that may have changed between game versions, and from a bleed-flag table taken from the current map configs. Older demos may have run on map versions whose flags or `areaValue`s differ.
+The ticket ledger decides when a team bleeds (`issues/closed/2026-12-13_ticket-ledger/design.md`, Known gaps) from bleed rules that may have changed between game versions, and from a bleed-flag table taken from the current map configs. Older demos may have run on map versions whose flags or `areaValue`s differ.
 
 ## Questions
 

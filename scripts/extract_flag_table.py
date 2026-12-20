@@ -1,7 +1,7 @@
 """Extract the flag table from a game install's map configs.
 
 Writes `src/prdemos/_flag_table.json`, the package data the ticket ledger
-looks demo flags up in (`issues/2026-12-16_plan_flag-table.md`). Run it once
+looks demo flags up in (`issues/closed/2026-12-16_plan_flag-table.md`). Run it once
 per game update:
 
     uv run python scripts/extract_flag_table.py "<install>/mods/pr/levels"

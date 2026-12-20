@@ -22,7 +22,7 @@ for msg in prd.read("tracker.PRdemo", limit=10):
 
 - The whole file is read and decompressed when iteration starts, so memory use follows the decompressed size of the demo.
 - Messages are parsed one at a time as your code loops over `read()`. Stopping early, for example with `break`, skips parsing the rest.
-- A file that isn't zlib data, such as a text file, raises `zlib.error`.
-- A demo file cut off partway, so its compressed data has no proper ending, also raises `zlib.error`.
+- A demo cut off mid-recording, such as one from a crashed server, yields every whole message before the cut, then raises `prd.DemoError`. A partial last message is dropped. Catch `DemoError` to keep what was read.
+- A file that isn't zlib data, such as a text file, raises `prd.DemoError` before yielding anything.
 
 For bytes you have already decompressed, use `prd.parse()` instead (see `parser.md`).
