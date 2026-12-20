@@ -1,7 +1,7 @@
 [project]
 name = "prdemos"
 version = "0.2.0"
-description = "Fast parser for Project Reality demo files (.PRdemo)"
+description = "Typed parser for Project Reality demo files (.PRdemo)"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
