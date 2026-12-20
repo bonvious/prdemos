@@ -3,6 +3,8 @@ on:
   push:
     branches:
       - master
+permissions:
+  id-token: write
 jobs:
   build-and-publish:
     runs-on: ubuntu-latest
