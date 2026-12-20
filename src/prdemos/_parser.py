@@ -60,6 +60,10 @@ from prdemos._messages import (
 )
 
 
+class DemoError(Exception):
+    """The demo's bytes are damaged: cut off, corrupt or malformed."""
+
+
 class Buffer:
     """Read-only binary buffer with position tracking."""
 
@@ -144,6 +148,10 @@ class Buffer:
         """
         v = self.read_uint8()
         return v & 0x7F, v >= 128
+
+    @property
+    def pos(self) -> int:
+        return self._pos
 
     def remaining(self) -> int:
         return len(self._data) - self._pos
@@ -585,16 +593,26 @@ def split_entries(parse_entry: Parser, buf: Buffer) -> Iterator[Message]:
         yield parse_entry(buf)
 
 
-def parse_messages(data: bytes) -> Iterator[tuple[int, bytes]]:
-    """Yield (type_byte, payload) tuples from raw demo bytes."""
+def parse_messages(data: bytes) -> Iterator[tuple[int, int, bytes]]:
+    """Yield (offset, type_byte, payload) tuples from raw demo bytes.
+
+    Raises DemoError if the data ends mid-message or holds an empty message.
+    """
     buf = Buffer(data)
-    while buf.remaining() >= 2:
+    while (offset := buf.pos) < len(data):
+        if buf.remaining() < 2:
+            msg = f"data ends mid-message at byte {offset}, in its length"
+            raise DemoError(msg)
         msg_len = buf.read_uint16()
-        if msg_len == 0 or buf.remaining() < msg_len:
-            break
+        if msg_len == 0:
+            msg = f"empty message at byte {offset}"
+            raise DemoError(msg)
+        if buf.remaining() < msg_len:
+            got = buf.remaining()
+            msg = f"data ends mid-message at byte {offset}: {got} of {msg_len} bytes"
+            raise DemoError(msg)
         msg_bytes = buf.read(msg_len)
-        type_byte = msg_bytes[0]
-        yield type_byte, msg_bytes[1:]
+        yield offset, msg_bytes[0], msg_bytes[1:]
 
 
 def parse(data: bytes) -> Iterator[Message]:
@@ -602,11 +620,29 @@ def parse(data: bytes) -> Iterator[Message]:
 
     One message per protocol message, except for SINGLE_ENTRY_PARSERS types,
     where a protocol message with several entries yields one message per entry.
+
+    Raises DemoError after the last whole message if the data is damaged. A
+    known type whose body its parser doesn't read exactly counts as damage: it
+    is how a desync shows, where stray bytes shift every message boundary.
     """
-    for type_byte, payload in parse_messages(data):
-        if (parser := MSG_PARSERS.get(type_byte)) is not None:
-            yield parser(Buffer(payload))
-        elif (parse_entry := SINGLE_ENTRY_PARSERS.get(type_byte)) is not None:
-            yield from split_entries(parse_entry, Buffer(payload))
-        else:
-            yield UnknownMessage(type_byte, payload)
+    for offset, type_byte, payload in parse_messages(data):
+        buf = Buffer(payload)
+        try:
+            if (parser := MSG_PARSERS.get(type_byte)) is not None:
+                msgs: tuple[Message, ...] = (parser(buf),)
+            elif (parse_entry := SINGLE_ENTRY_PARSERS.get(type_byte)) is not None:
+                msgs = tuple(split_entries(parse_entry, buf))
+            else:
+                yield UnknownMessage(type_byte, payload)
+                continue
+        except (struct.error, IndexError, ValueError) as e:
+            raise _malformed(type_byte, offset, str(e)) from e
+        if buf.remaining() != 0:
+            read = len(payload) - buf.remaining()
+            why = f"{len(payload)}-byte body, its parser read {read}"
+            raise _malformed(type_byte, offset, why)
+        yield from msgs
+
+
+def _malformed(type_byte: int, offset: int, why: str) -> DemoError:
+    return DemoError(f"malformed message 0x{type_byte:02X} at byte {offset}: {why}")

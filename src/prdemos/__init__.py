@@ -66,7 +66,7 @@ from prdemos._messages import (
     VehicleUpdate,
     VehicleUpdateRecord,
 )
-from prdemos._parser import parse
+from prdemos._parser import DemoError, parse
 from prdemos._reader import read
 from prdemos._vehicles import VehicleType, ticket_cost, vehicle_type
 
@@ -78,6 +78,7 @@ __all__ = [
     "CacheRevealRecord",
     "Chat",
     "ConfigFlag",
+    "DemoError",
     "DodList",
     "DodListRecord",
     "DodPoint",
