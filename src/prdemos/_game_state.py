@@ -234,7 +234,7 @@ class Vehicle:
     """A vehicle of the round, updated in place every frame.
 
     The tracker knows a vehicle only once someone has entered it, or a
-    deployable once it is built (docs/internals/facts.md). Identity is the
+    deployable once it is built (dev/facts.md). Identity is the
     id: the tracker's counter, unique within the round and never reused.
     Read-only for consumers: `GameState` writes it.
     """
@@ -637,7 +637,7 @@ class GameState(Iterator[tuple[Message, ...]]):
 
         Events come before the frame's `PlayerUpdate`, so the occupants are
         still seated here, and out once the frame's update applies
-        (docs/internals/facts.md). One written after that update comes from
+        (dev/facts.md). One written after that update comes from
         the tracker's own update (`sendDiff`, realitytracker.py:867-877,
         1606): the vehicle vanished. A frame with no
         `PlayerUpdate` can't tell, so its removals read as destructions.

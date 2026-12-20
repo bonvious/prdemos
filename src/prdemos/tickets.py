@@ -329,7 +329,7 @@ class _TicketTracer:
             ):
                 self._remaining = {1: max(team1, 0), 2: max(team2, 0)}
                 self._flag_cost = _FLAG_COSTS.get(m.gamemode, _FLAG_COST)
-                # The demo starts at briefing (docs/internals/facts.md)
+                # The demo starts at briefing (dev/facts.md)
                 self._bleed_allowed_from = briefing + _bleed_delay(m)
             case _:
                 msg = "demo does not start with ServerDetails"
@@ -564,7 +564,7 @@ class _TicketTracer:
     ) -> list[_Pending]:
         """The pending losses a status change makes, one per ticket.
 
-        A soldier's Kill is in the frame of their drop (docs/internals/facts.md),
+        A soldier's Kill is in the frame of their drop (dev/facts.md),
         so `kill` is the frame's Kill of this victim, if any.
         """
         nick = before.nick
