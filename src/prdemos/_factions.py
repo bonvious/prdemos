@@ -23,21 +23,15 @@ class Faction(StrEnum):
 
     `Faction(name)` ignores case, as the game does: `Faction("chinsurgent")` is
     `MILITIA`, and an unlisted name raises `ValueError`. Only the lookup folds case:
-    `in` and `==` stay exact, so `"chinsurgent" in Faction` is false and
-    `Faction("chinsurgent") == "chinsurgent"` too.
+    `in` and `==` stay exact.
 
-    The members are the names the game's faction setup can set, plus the two factions of
-    the Andromeda April Fools map; demos from 2023 to 2026 carry these 34 and no others.
     Things the names do not tell:
 
     - `US` is the US Marine Corps and `USA` the US Army.
     - A faction is not tied to a side: `fsa` is opfor on some layers and blufor on
       others.
-    - A layer's factions change between game versions: Assault on Grozny went from
-      `CHinsurgent` vs `RU` to `chechen90` vs `RU90`, and `SAF` replaced `MEC` and `RU`
-      on the Syrian maps. Take the factions from the demo, not from the layer.
-    - `meinsurgent` does not compare equal to `INSURGENTS`, but `Faction("meinsurgent")`
-      finds it.
+    - A layer's factions change between game versions, as on Assault on Grozny and the
+      Syrian maps: take the factions from the demo, not from the layer.
     """
 
     @classmethod

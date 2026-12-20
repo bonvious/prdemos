@@ -31,13 +31,9 @@ ALWAYS_CAPTURABLE = 99
 class ConfigFlag:
     """A flag as its layer's config sets it, from the table prdemos ships.
 
-    The table holds the stock AAS layers, the maps in the official map gallery's list,
-    read from the game's configs. A round's layer is known when its flags fit the table:
-    each flag at its config position (2 m tolerance, the demo writes whole metres),
-    every main present, and the flags one pick the game could make (route 0 plus one
-    random route, each group's kept count). The tracker lists only the flags the game
-    kept, so the picks show in the demo. Custom maps, other modes and older layouts are
-    unknown.
+    The table holds the stock AAS layers of the official map gallery. A round's layer is
+    known when its flags match a set the game could pick for that layer (see
+    `mismatch`); custom maps, other modes and older layouts are unknown.
 
     The defaults are the game's for a property the config leaves unset, and the table
     leaves a property out when it has its default.

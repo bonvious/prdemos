@@ -53,6 +53,10 @@ Consequences:
 
 On most AAS layers the `areaValue`s are set so this works out to: a team bleeds while the enemy holds its bleed flag (its last flag, not counting main, valued 1000 or so for the enemy alone), it is not capping it back, and 10 minutes have passed. Other layers give every flag the same value to either team, so any few flags held make the enemy bleed (Fallujah West AAS 64: 35 each, so three). A neutral flag counts for nobody. That is map config, not the rule. A team's main is a flag its config makes uncapturable (`unableToChangeTeam`); a team can have several (Beirut, Adak and Vadso City give team 1 two, Belyaevo's Alternative layer gives each side three), and some maps have uncapturable flags that are not mains (the Falklands). Demos don't carry `areaValue`, `unableToChangeTeam` or cap progress: `FlagListRecord` has ID, owner, position and radius only. prdemos ships the configs' values for the stock AAS layers (`ConfigFlag` in the API reference); cap progress stays unknown.
 
+## Attack markers
+
+`updateObjectives` (`gamemodes/cq.py:147`) places the attack and defend markers, rerun on every capture and neutralize. Flag groups (`supplyGroupId`) sort ascending: team 1 walks them upward and team 2 downward, past each group it holds whole, and the next group is its attack group, none past the last. A team attacks the flags of that group and of group 99 that it does not hold, mains excepted; both teams can attack a neutral flag both can take. A layer without groups has no markers, group 99 included. A take under way finishes even if its flag loses the marker meanwhile: the game checks the marker only on a flag at rest (`realityflags.py:238`). `isBleedFlag` (`realityflags.py:105`) marks the attack flags whose take would make the other team bleed, shown in game with the "revealed" markers, a name shared with insurgency caches.
+
 ## Vehicle ticket costs (`C['TICKETS']`)
 
 | Type | Tickets |
@@ -102,5 +106,6 @@ The `deaths` counter skips teamkill victims (`realityscoring.py:511`) while tick
 - Commander and squad leaders get 25% of members' positive points.
 - Score is clamped at 0.
 - Scoring categories can be disabled by config.
+- Capture and neutralize pay 50 teamwork score each to the capturing team's players in the flag's trigger (`onCPCaptured`, `realityscoring.py:544`). Squad leader and commander bonuses add to it, so a squad leader just outside the trigger with 5 or more of their squad capping earns 60 or more and looks like a capper.
 
 Immediate penalties are usable per event: teamkill -8, suicide -8, team damage -4, friendly vehicle destroyed minus vehicle worth.

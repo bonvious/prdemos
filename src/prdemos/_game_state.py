@@ -64,9 +64,10 @@ class VehicleSeat:
 
     id: int
     """The vehicle's id, unique within the round."""
+    # getPositionInVehicle, realityvehicles.py:877
     seat_number: int
-    """A seat kind, not an index (`getPositionInVehicle`, realityvehicles.py:877): 0 the
-    root object (driver or pilot), 1 a gun, cupola or UAV, 2 any other.
+    """A seat kind, not an index: 0 the driver or pilot, 1 a gun, cupola or UAV, 2 any
+    other seat.
     """
     seat_name: str
     """The seat's template name."""
@@ -175,22 +176,22 @@ class Player(_Named):
     """The game's death counter, restored on reconnect. Skips teamkill victims, unlike
     tickets.
     """
+    # Written as the tracker reads it, realitytracker.py:521
     position: Position | None = None
-    """Where the player is, None before the tracker wrote it: the vehicle's position
-    when in one (realitytracker.py:521). Written only when it moves, so up to an update
-    old. A snapshot keeps it, so a moving player gets a new snapshot nearly every frame.
+    """Where the player is, the vehicle's position when in one; None before the tracker
+    wrote it. Written only when it moves, so up to an update old.
     """
+    # realitytracker.py:529. The game places a FOB 5 m along the placer's yaw
     rotation: int | None = None
-    """Camera yaw in whole degrees as written, None before the first: the vehicle
-    camera's when in one (realitytracker.py:529), written only when it changes. The game
-    places a FOB 5 m along the placer's yaw.
+    """Camera yaw in whole degrees as written, the vehicle camera's when in one; None
+    before the first. Written only when it changes.
     """
+    # Written only while up, realitytracker.py:535
     kit: str | None = None
-    """The kit template the soldier wears, as written (`cf_officer`, `cf_medic_alt`):
-    None before the first. Written only while up (realitytracker.py:535) and kept
-    through down and death, so read it with `status`: on a dead player it is the kit
-    last worn. Leaving clears it. Not `KitAllocated`, which the game fires only for
-    limited kits, as requested rather than worn.
+    """The kit template the soldier wears, as written (`cf_medic_alt`); None before the
+    first. Written only while up and kept through down and death, so on a dead player it
+    is the kit last worn; leaving clears it. Not `KitAllocated`, which covers only
+    limited kits, as requested.
     """
     # The last snapshot, until a field changes
     _snapshot: PlayerSnapshot | None = field(default=None, init=False, repr=False)
@@ -286,15 +287,12 @@ class Vehicle:
     """Last player in seat 0, kept after they leave."""
     destroyed: VehicleSnapshot | None = None
     """The vehicle as of its `VehicleDestroyed` message, who was inside and their seats
-    included; None while in play. Taken at the message because the frame's
-    `PlayerUpdate`, written after it, already has the occupants out. The tracker also
-    writes the message when it removes a vehicle without a destruction: a deployable
-    taken down, or a vehicle that vanished.
+    included; None while in play. Also set for a deployable taken down and for a vehicle
+    that vanished.
     """
     vanished: bool = False
-    """Gone from the engine without a destruction, as on some despawns: the tracker
-    found it gone at its own update and wrote `VehicleDestroyed` after the frame's
-    `PlayerUpdate`. No game event destroyed it, and the game takes no ticket for it.
+    """Gone from the engine without a destruction, as on some despawns; no ticket is
+    taken for it.
     """
     _occupants: list[Player] = field(default_factory=list, repr=False)
 
@@ -342,7 +340,8 @@ class VehicleSnapshot:
 
     @property
     def is_wreck(self) -> bool:
-        """A wreck costs no ticket when destroyed (`realitygamemode.py:213`)."""
+        """Whether it is a wreck, which costs no ticket when destroyed."""
+        # The game skips wrecks, realitygamemode.py:213
         return self.health == _WRECK_HEALTH
 
 
@@ -377,23 +376,16 @@ class Flag:
     """As the layer's config sets it; None when the layer is unknown: a custom map,
     another mode than AAS, or another game version.
     """
+    # updateObjectives, gamemodes/cq.py:147; a take finishes, realityflags.py:238
     attackers: frozenset[int] | None = None
     """The teams with an attack marker on it now, empty when nobody attacks it; None
-    when the layer is unknown.
-
-    An attack marker is where a team can start a take; a take under way finishes even if
-    its flag loses the marker meanwhile, as the game checks only a flag at rest
-    (realityflags.py:238). Both teams can hold one on a neutral flag both can take. As
-    `updateObjectives` (gamemodes/cq.py:147): groups sort ascending, team 1 walks them
-    upward and team 2 downward, past each group it holds whole; the next group is its
-    attack group, none past the last. A team attacks the flags of that group and of
-    group 99 that it does not hold, mains excepted. A layer without groups has no
-    markers, group 99 included.
+    when the layer is unknown. A take under way finishes even if the flag loses its
+    marker. How the game places markers: docs/tickets.md, Attack markers.
     """
+    # isBleedFlag, realityflags.py:105
     bleed_target_for: frozenset[int] | None = None
-    """The attackers whose take of the flag would make the other team bleed
-    (`isBleedFlag`, realityflags.py:105); None when the layer is unknown. The game shows
-    them with its "revealed" markers, a name shared with insurgency caches.
+    """The attackers whose take of the flag would make the other team bleed, shown in
+    game with "revealed" markers; None when the layer is unknown.
     """
 
     @property
@@ -434,14 +426,12 @@ class Fob:
 class Rally:
     """A squad's rally point, from its `RallyAdd` to its `RallyRemove`.
 
-    One per squad at a time: the game deletes a squad's rally before placing its next
-    (realityrally.py:658, 666). Squad 0 is the commander's rally. Unlike FOBs, a rally
-    standing when the demo starts is never written: the tracker's dump of standing
-    rallies fails and its removal is skipped, so such a rally is missing from the state.
-    Demos that start with the round have none. Read-only for consumers: `GameState`
-    writes it.
+    One per squad at a time; squad 0 is the commander's. A rally standing when the demo
+    starts is never written, so it is missing from the state; demos that start with the
+    round have none. Read-only for consumers: `GameState` writes it.
     """
 
+    # The game deletes a squad's rally before placing its next, realityrally.py:658, 666
     team_squad: TeamSquad
     position: Position
     """Never moves."""
@@ -561,11 +551,11 @@ class GameState(Iterator[tuple[Message, ...]]):
     def clock(self) -> float | None:
         """Seconds left on the round clock, as the tracker viewer shows it.
 
-        The time limit plus the briefing, counted down from the demo's start
-        (the viewer's `js/main.js:294`), so it reads the time limit as the
-        briefing ends. None before `ServerDetails`. Not clamped: the round
-        ends at 0, so a negative clock is bad data.
+        The time limit plus the briefing, counted down from the demo's start, so it
+        reads the time limit as the briefing ends. None before `ServerDetails`. Not
+        clamped: the round ends at 0, so a negative clock is bad data.
         """
+        # The viewer's js/main.js:294
         if self._clock_start is None:
             return None
         return self._clock_start - self.time
@@ -584,16 +574,10 @@ class GameState(Iterator[tuple[Message, ...]]):
     def bleeding_team(self) -> int | None:
         """The team the flags make bleed now, 0 for none; None when unknown.
 
-        Unknown before the flags are listed and on an unknown layer. Each team sums the
-        area value its config gives it over the flags it holds; a team bleeds when the
-        enemy's sum is at least 100 and larger than its own (docs/tickets.md, Ticket
-        bleed), so only one team can. Ignores the game's 10-minute delay, as the state
-        does not know the round's start: the ledger applies it.
-
-        It misses two cases the demo does not show: a flag being drained back leaves
-        both sums, so the game can stop a bleed before the flag falls, and a team with
-        no flag and no soldier alive bleeds at the end rate, as when a capturable main
-        falls.
+        Unknown before the flags are listed and on an unknown layer. Follows the game's
+        rule (docs/tickets.md, Ticket bleed) but ignores its 10-minute delay, which the
+        ledger applies. Misses a bleed stopped by a flag being drained back, and the
+        end-of-round rate of a team with no flag and no soldier alive.
         """
         return self._bleeding_team
 

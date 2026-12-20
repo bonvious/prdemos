@@ -32,6 +32,7 @@ just build
 ## Files
 
 - `architecture.md`: why the code is laid out as it is.
+- `demo-format.md`: the byte layout of a demo file.
 - `facts.md`: facts about the game and the tracker that the code relies on, each with its status and evidence.
 - `notes.md`: the maintainer's own notes.
 - `../issues/`: the issue log, see its README.

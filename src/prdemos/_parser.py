@@ -65,21 +65,16 @@ class DemoError(Exception):
 
     The message says what is wrong and at which byte:
 
-    - `data ends mid-message`: the server crashed mid-round. The demo is recorded
-      uncompressed and compressed at round end or at the next server start, so the
-      compressed data is intact but stops partway through the last message.
-    - `cut off`: the compressed file itself is cut short, as when the server died while
-      compressing it.
-    - `malformed message`: a body its parser can't read exactly, with bytes missing or
-      left over. This is how a desync shows: after stray bytes inside the file, every
-      message boundary is in the wrong place.
+    - `data ends mid-message`: the server crashed mid-round, so the data stops partway
+      through the last message.
+    - `cut off`: the compressed file itself is cut short.
+    - `malformed message`: a body its parser can't read exactly. This is how a desync
+      shows, where stray bytes put every later message boundary in the wrong place.
     - `empty message`: a protocol message of length 0.
-    - `not a valid zlib stream`: the file isn't a demo at all, such as a text file or
-      one holding only zero bytes. Raised before any message.
+    - `not a valid zlib stream`: not a demo at all. Raised before any message.
 
-    The format has no checksums, so damage is noticed only where the bytes stop fitting
-    the format: messages just before a detected desync can already hold garbage. Catch
-    it to keep what was read, or let it raise to skip damaged demos.
+    The format has no checksums: messages just before a detected desync can already hold
+    garbage.
     """
 
 
@@ -639,14 +634,9 @@ def parse(data: bytes) -> Iterator[Message]:
 
     `read()` is this plus reading and decompressing the file, and it reports damage to
     the compressed data too. One message per protocol message, and `UnknownMessage` for
-    a type byte this version doesn't know, so newer demos still parse.
-
-    `VehicleAdd`, `FobAdd`, `FobRemove`, `RallyAdd`, `SquadName`, `ProjectileAdd` and
-    `ProjectileRemove` hold one entry each, its fields directly on the message: the
-    game's demo writer puts exactly one entry in each. If bytes remain after one, the
-    parser reads the next entry and yields it as another message of the same type. No
-    known demo holds such a protocol message: it is a best-effort fallback, not to rely
-    on.
+    a type byte this version doesn't know, so newer demos still parse. A protocol
+    message packing several entries of a single-entry type, as the writer's dump for
+    live tracker clients does, yields one message per entry.
 
     Raises `DemoError` after the last whole message if the data is damaged. A known type
     whose body its parser doesn't read exactly counts as damage: it is how a desync
