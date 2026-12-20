@@ -10,7 +10,7 @@ check:
     uv run ruff format --check
 
 check-fix:
-    uv run ty check
+    uv run ty check --fix
     -uv run ruff check --fix
     uv run ruff format
 
