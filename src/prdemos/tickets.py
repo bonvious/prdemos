@@ -1,9 +1,13 @@
 """Ticket ledger: every ticket change of a round, and what caused it.
 
 `ledger(demo)` reads a whole round and returns a frozen `Ledger`: its `entries`, one per
-ticket change with its cause, and `uncharged`, the losses no ticket charged. The ledger
-holds facts only: summing by team, squad or player, and choosing who gets credit, is up
-to the caller. Game rules behind it: docs/tickets.md.
+ticket change with its cause, and `uncharged`, the losses no ticket charged. Facts only:
+summing and choosing who gets credit is up to the caller.
+
+The game takes a ticket when a soldier goes down and another when they die for good, a
+vehicle's `ticket_cost` when it is destroyed, and a flag's capture cost when the enemy
+takes it after neutralizing it; bleed drains on top. The attacker never matters. No
+ticket is taken in the 5 s between a team's zero and `RoundEnd`.
 
 ```python
 from prdemos import tickets
@@ -20,48 +24,26 @@ for entry in tickets.ledger("tracker.PRdemo").entries:
 
 How a ticket is traced:
 
-- Every `Tickets` message yields entries that add up to its delta. The tracker writes
-  the remaining count only, so bleed since the team's previous message folds into it.
-- Each soldier status change that costs a ticket waits for one: up to down, up to dead
-  (two tickets), down to dead, and leaving while up or down. The ticket comes in the
-  change's frame or up to 2 frames later; a loss still uncharged after that goes to
-  `uncharged`.
-- A ticket right after a `Kill` is that victim's `Down`. A ticket right after a
-  `VehicleDestroyed` of its team's vehicle is that `VehicleLoss`, charged the game's
-  cost (`ticket_cost`). A ticket right before the `FlagUpdate` of a capture is that
-  `FlagLoss`, when the flag's `last_owner` pays. Bleed folded into a vehicle's or a
-  flag's message is split off as drift.
-- The team's other -1 tickets of a frame are charged to its uncharged losses when the
-  counts match one to one; every -1 is interchangeable, so which ticket goes to whom
-  does not matter. When the counts differ, nothing is guessed: each ticket is
-  `Unexplained` with the waiting players as candidates, and those losses are never
-  charged alone afterwards.
-- A ticket is final at the end of its frame, so entries come in ticket order (frame,
-  then message) without sorting.
-- After a team reaches 0 tickets, the game plays on for about 5 s without taking any.
-  Tickets later in the frame of the zero are still taken.
+- Each `Tickets` message yields entries that add up to its delta, bleed folded in
+  included.
+- A ticket right after a `Kill` or a `VehicleDestroyed`, or right before a capture's
+  `FlagUpdate`, is that loss.
+- A soldier's ticket comes up to 2 frames after the status change. The team's other
+  tickets of the frame go to its waiting soldier losses when the counts match; when they
+  don't, nothing is guessed and each ticket is `Unexplained`, with the waiting players
+  as candidates.
 
-Bleed is judged at each of the team's `Tickets` messages, from 10 minutes after
-briefing, or from briefing on the 13 AAS layers of the game's old bleed system. On a
-known layer (see `ConfigFlag`) it follows the game's own rule,
-`GameState.bleeding_team`. On an unknown layer it follows the last-flag rule: a team
-bleeds when every flag but its mains is the enemy's, a neutral flag the enemy held
-before counting as the enemy's. A team's mains are its flags at round start with the
-smallest radius, ties included. Drift on top of a traced ticket of a bleeding team is
-`Bleed`, otherwise `Unexplained`. A ticket without its `Kill` counts as a soldier's when
-it is -1, or more while the team bleeds.
+Bleed is judged from the flags at each `Tickets` message: by the game's rule on a known
+layer (`GameState.bleeding_team`), and on others by the last-flag rule, where a team
+bleeds once every flag but its mains is the enemy's. Drift on top of a traced ticket of
+a bleeding team is `Bleed`. Missed bleed, such as bleed that stops before the team's
+next ticket, shows as `Unexplained`.
 
-Missed bleed shows as `Unexplained`. On any layer: bleed that stops before the team's
-next ticket, as when the team starts draining its bleed flag back. On unknown layers
-also: an uncapturable flag bigger than the mains, as on the Falklands, taken for a flag
-the team holds; layers whose area values do not follow the last flag; bleed while a flag
-the enemy never held is neutral.
-
-Not traced yet, so `Unexplained`: mode-specific changes (area attacks, insurgency
-caches, outposts); the loss of a vehicle nobody ever entered, which the tracker never
-knew; the death ticket after a down written with health 0, which reads as dead. Coop and
-vehicle warfare are not supported.
+Not traced yet, so `Unexplained`: area attacks, insurgency caches, outposts, and
+vehicles nobody ever entered. Coop and vehicle warfare are not supported.
 """
+
+# The game rules above with their sources and measurements: dev/tickets.md
 
 import math
 from collections.abc import Iterable
@@ -214,19 +196,12 @@ class VehicleLoss:
 class FlagLoss:
     """A flag the team held, captured by the enemy after neutralizing it.
 
-    Charged the game mode's cost: 30 on AAS, 10 on skirmish; bleed folded into the
-    message is split off as drift. A map can override a flag's cost, which the demo does
-    not carry; such maps are not supported.
-
-    The cappers are whom the game paid capture score in the capture's frame: the
-    capturing team's players in the flag's trigger (`onCPCaptured`,
-    realityscoring.py:544). The tracker writes no capture list, but it writes teamwork
-    score, so a jump of 50 or more names a capper; squad leader and commander bonuses
-    only add to it. When the team takes several flags in one frame, each capper goes to
-    the nearest. Misses, all rare: a squad leader outside the trigger whose 5 nearby
-    squad mates capped gets 60 in bonuses and reads as a capper; so does a player paid
-    50 for something else in that frame; a server that scores no teamwork gives no
-    cappers; and a player who joined in the capture's frame is left out.
+    Charged the game mode's cost: 30 on AAS, 10 on skirmish; maps that override a flag's
+    cost are not supported. The cappers are the capturing team's players whose teamwork
+    score rose by 50 or more in the capture's frame: the game's capture score, paid to
+    those in the flag's trigger. Rarely, a squad leader just outside the trigger or a
+    player paid 50 for something else then reads as a capper; a server that scores no
+    teamwork gives none.
     """
 
     frame: int
@@ -236,6 +211,7 @@ class FlagLoss:
     flag: int
     """The map's ControlPointID; `GameState.flag(id)` has where it is."""
     capturing_team: int
+    # Capture score: onCPCaptured, realityscoring.py:544; dev/facts.md
     cappers: tuple[PlayerSnapshot, ...]
     """As of the capture."""
 
@@ -256,8 +232,9 @@ class Bleed:
 class Unexplained:
     """No cause was matched to the change.
 
-    Its delta also holds any bleed since the team's previous Tickets message,
-    because the discrete amount is not written.
+    Its delta also holds any bleed since the team's previous Tickets message, because
+    the discrete amount is not written. A soldier whose down the tracker wrote with
+    health 0 reads as dead, so the ticket of their later death is `Unexplained`.
     """
 
     candidates: tuple[PlayerSnapshot, ...] = ()
@@ -293,14 +270,10 @@ class Entry:
 class Uncharged:
     """A loss no ticket charged: a sign something went off.
 
-    Soldiers whose wait ran out, costed vehicles with no ticket right after their
-    `VehicleDestroyed`, and charged captures with no ticket right before their
-    `FlagUpdate`. The loss is the same object an entry's cause would be, so one `match`
-    handles both. Not an entry: it changed no ticket count.
-
-    The game takes no ticket once a team hits 0, so losses that may fall in that time
-    are left out. The cut starts at the first `Tickets` at 0 or below; a round that ends
-    by bleed writes no such message, so its last seconds are not cut.
+    A soldier loss whose wait ran out, or a costed vehicle loss or charged capture
+    without its ticket. The loss is the same object an entry's cause would be, so one
+    `match` handles both. Losses in the seconds after a team hits 0, when the game takes
+    no tickets, are left out.
     """
 
     loss: Down | Death | VehicleLoss | FlagLoss
@@ -320,7 +293,10 @@ class Ledger:
     entries: tuple[Entry, ...]
     """In ticket position order: frame, message."""
     uncharged: tuple[Uncharged, ...]
-    """Losses no ticket charged, oldest first."""
+    """Losses no ticket charged, oldest first. Losses whose ticket could fall after a
+    team's zero, when the game takes none, are left out; a round that ends by bleed
+    writes no zero, so the losses of its last seconds stay.
+    """
 
 
 def ledger(demo: str | Path | Iterable[Message]) -> Ledger:
@@ -417,7 +393,7 @@ class _TicketTracer:
         self._expired: list[_Pending] = []  # losses no ticket charged
         self._unpaired: list[_EventLoss] = []  # event losses no ticket charged
         # Frame of the first Tickets at 0 or below: the round is ending, and
-        # the game takes no ticket after it (docs/tickets.md, Round end)
+        # the game takes no ticket after it (dev/tickets.md, Round end)
         self._ending: int | None = None
         self._flag_cost = 0  # what a captured flag costs in this round's mode
         self._bleed_allowed_from = 0.0  # demo time bleed can start

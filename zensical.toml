@@ -7,9 +7,6 @@ repo_name = "bonvious/prdemos"
 extra_css = ["stylesheets/extra.css"]
 nav = [
   { "Home" = "index.md" },
-  { "Game facts" = [
-    { "Tickets" = "tickets.md" },
-  ] },
   { "API reference" = "reference.md" },
 ]
 

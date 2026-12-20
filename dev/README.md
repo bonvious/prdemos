@@ -35,4 +35,5 @@ just build
 - `demo-format.md`: the byte layout of a demo file.
 - `facts.md`: facts about the game and the tracker that the code relies on, each with its status and evidence.
 - `notes.md`: the maintainer's own notes.
+- `tickets.md`: how the game changes tickets and how the tracker records it, with sources and measurements.
 - `../issues/`: the issue log, see its README.

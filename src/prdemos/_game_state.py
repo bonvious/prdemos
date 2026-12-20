@@ -4,8 +4,7 @@ A frame, as in film, is the state at a moment: `GameState.frame` counts the
 `Ticks` messages seen, and frame 0 is the setup burst before the first one.
 Each step of iterating the state applies the messages between two `Ticks`. The tracker
 writes events the moment the game fires them and state as diffs once per update
-interval, so state is only consistent between steps (see docs/tickets.md,
-Tracker timing).
+interval, so state is only consistent between steps.
 """
 
 from collections import defaultdict
@@ -366,21 +365,25 @@ class Flag:
     radius: int
     owner: int
     """0 neutral, else the team holding it."""
+    # onCPStatusChange, realityflags.py:357; evidence in dev/tickets.md, Sources
     last_owner: int | None = None
     """The team that held it before it last went neutral, kept through the capture that
     follows; None while it never has. The game takes tickets from it when the other team
-    captures (docs/tickets.md), so a flag neutral at the start costs nothing on its
-    first capture, and a flag won back by its owner costs nothing.
+    captures, so a flag neutral at the start costs nothing on its first capture, and a
+    flag won back by its owner costs nothing.
     """
     config: ConfigFlag | None = None
     """As the layer's config sets it; None when the layer is unknown: a custom map,
     another mode than AAS, or another game version.
     """
-    # updateObjectives, gamemodes/cq.py:147; a take finishes, realityflags.py:238
+    # updateObjectives, gamemodes/cq.py:147; a take finishes, realityflags.py:238;
+    # evidence in dev/tickets.md, Attack markers
     attackers: frozenset[int] | None = None
     """The teams with an attack marker on it now, empty when nobody attacks it; None
-    when the layer is unknown. A take under way finishes even if the flag loses its
-    marker. How the game places markers: docs/tickets.md, Attack markers.
+    when the layer is unknown. A team attacks the flags it does not hold in group 99 and
+    in the first `group` it does not hold whole, team 1 counting groups up and team 2
+    down; never mains, and nobody on a layer without groups. A take under way finishes
+    even if the flag loses its marker.
     """
     # isBleedFlag, realityflags.py:105
     bleed_target_for: frozenset[int] | None = None
@@ -570,14 +573,17 @@ class GameState(Iterator[tuple[Message, ...]]):
             return None
         return str(timedelta(seconds=int(self.clock)))
 
+    # calcTicketLossForTeam, realitygamemode.py:160; evidence in dev/tickets.md,
+    # Ticket bleed
     @property
     def bleeding_team(self) -> int | None:
         """The team the flags make bleed now, 0 for none; None when unknown.
 
-        Unknown before the flags are listed and on an unknown layer. Follows the game's
-        rule (docs/tickets.md, Ticket bleed) but ignores its 10-minute delay, which the
-        ledger applies. Misses a bleed stopped by a flag being drained back, and the
-        end-of-round rate of a team with no flag and no soldier alive.
+        Unknown before the flags are listed and on an unknown layer. As in the game, a
+        team bleeds while the enemy's summed `ConfigFlag.area` is at least 100 and
+        larger than its own; the 10-minute delay at round start is left to the ledger.
+        Misses a bleed stopped by a flag being drained back, and the end-of-round rate
+        of a team with no flag and no soldier alive.
         """
         return self._bleeding_team
 
