@@ -31,8 +31,7 @@ just build
 
 ## Files
 
-- `architecture.md`: how the parser and the game state are built, and why.
-- `facts.md`: measured facts about demos that the code relies on.
-- `ticket-cases.md`: when the ledger can pair a ticket with the status change behind it.
+- `architecture.md`: why the code is laid out as it is.
+- `facts.md`: facts about the game and the tracker that the code relies on, each with its status and evidence.
 - `notes.md`: the maintainer's own notes.
 - `../issues/`: the issue log, see its README.
