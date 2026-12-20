@@ -62,7 +62,7 @@ An outright death gives a `Down(revivable=False)` and a `Death` in the same fram
 
 The ledger judges whether a team bleeds at each of its `Tickets` messages, from 10 minutes after briefing, or from briefing on the 13 AAS layers of the game's old bleed system:
 
-- On a known layer (`docs/api/game-state.md`, Known layers), by the game's own rule: `GameState.bleeding_team`, the area values the layer's config gives each team over the flags it holds.
+- On a known layer (`docs/guides/game-state.md`, Known layers), by the game's own rule: `GameState.bleeding_team`, the area values the layer's config gives each team over the flags it holds.
 - On an unknown layer (custom maps, older layouts), by the last-flag rule: a team bleeds when every flag but its mains is the enemy's. A team's mains are its flags at round start with the smallest radius, ties included. On AAS flags fall in route order, so the enemy then holds the team's last flag. A neutral flag the enemy held before counts as the enemy's.
 - Drift on top of a traced ticket of a bleeding team is `Bleed`, otherwise `Unexplained`. A ticket without its `Kill` counts as a soldier's when it is -1, or more while the team bleeds.
 

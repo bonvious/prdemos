@@ -320,7 +320,7 @@ class Flag:
     # custom map, another mode than AAS, or another game version
     config: ConfigFlag | None = None
     # The teams with an attack marker on it now; None when the layer is
-    # unknown (docs/api/game-state.md, Known layers)
+    # unknown (docs/guides/game-state.md, Known layers)
     attackers: frozenset[int] | None = None
     # The attackers whose take would make the other team bleed (the game's
     # `isBleedFlag`); None when the layer is unknown

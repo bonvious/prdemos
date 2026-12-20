@@ -1,20 +1,20 @@
 [project]
 site_name = "prdemos"
-site_description = "Fast parser for Project Reality demo files (.PRdemo)"
+site_description = "Typed parser for Project Reality demo files (.PRdemo)"
 site_url = "https://bonvious.github.io/prdemos/"
 repo_url = "https://github.com/bonvious/prdemos"
 repo_name = "bonvious/prdemos"
 nav = [
   { "Home" = "index.md" },
   { "Guides" = [
-    { "Messages" = "api/messages.md" },
-    { "Reader" = "api/reader.md" },
-    { "Parser" = "api/parser.md" },
-    { "Game state" = "api/game-state.md" },
-    { "Tickets ledger" = "api/tickets.md" },
-    { "Vehicles" = "api/vehicles.md" },
-    { "Factions" = "api/factions.md" },
-    { "Map grid" = "api/grid.md" },
+    { "Messages" = "guides/messages.md" },
+    { "Reader" = "guides/reader.md" },
+    { "Parser" = "guides/parser.md" },
+    { "Game state" = "guides/game-state.md" },
+    { "Tickets ledger" = "guides/tickets.md" },
+    { "Vehicles" = "guides/vehicles.md" },
+    { "Factions" = "guides/factions.md" },
+    { "Map grid" = "guides/grid.md" },
   ] },
   { "Game facts" = [
     { "Tickets" = "tickets.md" },
