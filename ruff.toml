@@ -15,7 +15,7 @@ ignore = [
 
 [lint.per-file-ignores]
 "src/prdemos/_messages.py" = [
-    "D101",    # data shapes: field names, types and comments are the documentation
+    "D101",    # data shapes: field names, types and field docstrings are the documentation
     "PLR2004", # byte values come from the protocol spec
 ]
 "src/prdemos/_parser.py" = [

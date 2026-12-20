@@ -129,7 +129,10 @@ _TICKETS: dict[VehicleType, int] = {
 def vehicle_type(template: str) -> VehicleType:
     """The game's type of a root vehicle template (`getVehicleType`).
 
-    A substring match in the game's order; `UNKNOWN` when nothing matches.
+    Takes the name as `VehicleAdd.name` writes it; case is ignored. The first substring
+    of the name found in the game's type map wins, in the game's order, so a few entries
+    never match (`_apc_m113_logistics` is AFV). `UNKNOWN` when nothing matches, as for
+    parachutes.
     """
     name = template.lower()
     return next((t for s, t in _TYPE_MAP if s in name), VehicleType.UNKNOWN)
@@ -138,8 +141,10 @@ def vehicle_type(template: str) -> VehicleType:
 def ticket_cost(template: str) -> int:
     """The ticket change the game makes when a vehicle of this template is lost.
 
-    Signed like `tickets.Entry.delta`: -10 for a tank, 0 for a vehicle that
-    costs nothing. Applies to a vehicle not already a wreck, and only on
-    servers with the public config's costs.
+    Signed like `tickets.Entry.delta`: -10 for a tank, -2 for a truck. 0 for the types
+    the game charges nothing for: unknown, static (deployables), asset, UAV and free
+    boats. Applies to a vehicle not already a wreck, which costs nothing whatever its
+    type. Costs are the public server config's; servers with custom ticket costs are not
+    supported.
     """
     return _TICKETS.get(vehicle_type(template), 0)

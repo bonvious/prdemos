@@ -12,9 +12,12 @@ from typing import ClassVar, NamedTuple
 
 
 class Position(NamedTuple):
-    x: int  # east/west
-    y: int  # vertical (altitude)
-    z: int  # north/south
+    x: int
+    """East/west."""
+    y: int
+    """Vertical (altitude)."""
+    z: int
+    """North/south."""
 
     def slant_range(self, to: Position) -> float:
         """Straight distance between positions through the air in bf meters.
@@ -32,8 +35,10 @@ class Position(NamedTuple):
 
 
 class TeamSquad(NamedTuple):
-    team: int  # 1 or 2
-    squad: int  # squad number within team
+    team: int
+    """1 or 2."""
+    squad: int
+    """Squad number within team."""
 
 
 # 0x00 ServerDetails
@@ -41,9 +46,12 @@ class TeamSquad(NamedTuple):
 
 @dataclass(slots=True)
 class MapInfo:
-    name: str  # e.g. "kashan_desert"
-    gamemode: str  # e.g. "gpm_cq"
-    layer: int  # e.g. 64, 128
+    name: str
+    """E.g. "kashan_desert"."""
+    gamemode: str
+    """E.g. "gpm_cq"."""
+    layer: int
+    """E.g. 64, 128."""
 
 
 @dataclass(slots=True)
@@ -51,19 +59,28 @@ class ServerDetails:
     """First message in every demo."""
 
     version: int
-    demo_time_per_tick: float  # seconds between Ticks (writer's update interval)
+    demo_time_per_tick: float
+    """Seconds between Ticks (writer's update interval)."""
     ip_port: str
     server_name: str
     max_players: int
-    round_length: int  # seconds
-    briefing_time: int  # seconds
+    round_length: int
+    """Seconds."""
+    briefing_time: int
+    """Seconds."""
     map: MapInfo
-    blufor_team: str  # faction name
-    opfor_team: str  # faction name
-    start_time: int  # unix timestamp, uint32
-    tickets1: int  # team 1 (opfor_team) tickets at round start
-    tickets2: int  # team 2 (blufor_team) tickets at round start
-    map_size: float | None  # None if the demo omits it
+    blufor_team: str
+    """Faction name."""
+    opfor_team: str
+    """Faction name."""
+    start_time: int
+    """Unix timestamp, uint32."""
+    tickets1: int
+    """Team 1 (opfor_team) tickets at round start."""
+    tickets2: int
+    """Team 2 (blufor_team) tickets at round start."""
+    map_size: float | None
+    """None if the demo omits it."""
 
 
 # 0x01 DodList
@@ -78,8 +95,10 @@ class DodPoint:
 @dataclass(slots=True)
 class DodListRecord:
     team: int
-    inverted: int  # raw byte, written as `not inverted`: 1 = combat area, 0 = DOD
-    dod_type: int  # zone vehicle type 0-9, 4 = all
+    inverted: int
+    """Raw byte, written as `not inverted`: 1 = combat area, 0 = DOD."""
+    dod_type: int
+    """Zone vehicle type 0-9, 4 = all."""
     num_points: int
     points: list[DodPoint]
 
@@ -94,9 +113,12 @@ class DodList:
 
 @dataclass(slots=True)
 class PlayerVehicle:
-    id: int  # negative = no vehicle (-1 exited, -1001 never entered)
-    seat_name: str | None = None  # only if id >= 0
-    seat_number: int | None = None  # only if id >= 0
+    id: int
+    """Negative = no vehicle (-1 exited, -1001 never entered)."""
+    seat_name: str | None = None
+    """Only if id >= 0."""
+    seat_number: int | None = None
+    """Only if id >= 0."""
 
 
 @dataclass(slots=True)
@@ -107,9 +129,12 @@ class PlayerUpdateRecord:
     """
 
     id: int
-    team: int | None = None  # 1 or 2
-    squad: int | None = None  # 0 = unassigned/commander, 1-9 = squad
-    is_squad_leader: bool | None = None  # True = squad leader (or commander if squad=0)
+    team: int | None = None
+    """1 or 2."""
+    squad: int | None = None
+    """0 = unassigned/commander, 1-9 = squad."""
+    is_squad_leader: bool | None = None
+    """True = squad leader (or commander if squad=0)."""
     vehicle: PlayerVehicle | None = None
     health: int | None = None
     score: int | None = None
@@ -135,9 +160,12 @@ class PlayerUpdate:
 @dataclass(slots=True)
 class PlayerAddRecord:
     id: int
-    ign: str  # in-game name
-    hash: str  # player hash
-    ip: str  # IP address
+    ign: str
+    """In-game name."""
+    hash: str
+    """Player hash."""
+    ip: str
+    """IP address."""
 
 
 @dataclass(slots=True)
@@ -181,7 +209,8 @@ class VehicleUpdate:
 @dataclass(slots=True)
 class VehicleAdd:
     id: int
-    name: str  # vehicle template name
+    name: str
+    """Vehicle template name."""
     max_health: int
 
 
@@ -192,7 +221,8 @@ class VehicleAdd:
 class VehicleDestroyed:
     id: int
     is_killer_known: bool
-    killer: int  # player id, only valid if is_killer_known
+    killer: int
+    """Player id, only valid if is_killer_known."""
 
 
 # 0x30 FobAdd
@@ -228,7 +258,8 @@ class FlagUpdate:
 @dataclass(slots=True)
 class FlagListRecord:
     id: int
-    owner: int  # team that owns the flag
+    owner: int
+    """Team that owns the flag."""
     position: Position
     radius: int
 
@@ -245,9 +276,12 @@ class FlagList:
 class Kill:
     """Actually a down, not necessarily a dead-dead finish."""
 
-    attacker: int  # player id
-    victim: int  # player id
-    weapon: str  # weapon template name
+    attacker: int
+    """Player id."""
+    victim: int
+    """Player id."""
+    weapon: str
+    """Weapon template name."""
 
 
 # 0x51 Chat
@@ -255,7 +289,8 @@ class Kill:
 
 @dataclass(slots=True)
 class Chat:
-    channel: int  # chat channel
+    channel: int
+    """Chat channel."""
     player_id: int
     message: str
 
@@ -270,8 +305,10 @@ class Tickets:
     Never yielded by the parser.
     """
 
-    team: ClassVar[int]  # 1 or 2, set by the subclass, not stored on instances
-    tickets: int  # current ticket count of that team
+    team: ClassVar[int]
+    """1 or 2, set by the subclass, not stored on instances."""
+    tickets: int
+    """Current ticket count of that team."""
 
 
 @dataclass(slots=True)
@@ -341,7 +378,8 @@ class CacheReveal:
 
 @dataclass(slots=True)
 class IntelChange:
-    intel_count: int  # can be negative
+    intel_count: int
+    """Can be negative."""
 
 
 # 0x90 ProjectileUpdate
@@ -385,8 +423,10 @@ class ProjectileRemove:
 
 @dataclass(slots=True)
 class Revive:
-    medic: int  # player id
-    patient: int  # player id
+    medic: int
+    """Player id."""
+    patient: int
+    """Player id."""
 
 
 # 0xA1 KitAllocated
@@ -413,7 +453,8 @@ class SquadName:
 @dataclass(slots=True)
 class SLOrdersRecord:
     team_squad: TeamSquad
-    order_type: int  # -1 = no order
+    order_type: int
+    """-1 = no order."""
     position: Position
 
 
@@ -442,7 +483,8 @@ class Ticks:
     Every message after it and before the next Ticks belongs to the new tick.
     """
 
-    ticks: int  # game time since the previous Ticks, in 0.04 s units
+    ticks: int
+    """Game time since the previous Ticks, in 0.04 s units."""
 
 
 # Unknown message (forward compatibility)
@@ -450,8 +492,10 @@ class Ticks:
 
 @dataclass(slots=True)
 class UnknownMessage:
-    type_byte: int  # the type byte the parser has no parser for
-    payload: bytes  # raw message bytes after the type byte
+    type_byte: int
+    """The type byte the parser has no parser for."""
+    payload: bytes
+    """Raw message bytes after the type byte."""
 
 
 # Union of all message types

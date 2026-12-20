@@ -25,3 +25,4 @@ Issues that fit in one line. Give one a file when it needs more room.
 - Round clock leftovers (from the closed round-clock issue): `GameState` exposes `clock` but not the phase (staging or round), and the two-phase clock is not yet written up as a game fact in `docs/`.
 - The ledger stops at a team's 0 tickets but not at the clock reaching the round length (`issues/closed/2026-12-15_grill_ledger-implementation.md`, branch 4 decided both). `tickets.py` never reads `round_length`.
 - Resync past a desync: 4 of 26.7k demos measured are intact zlib but lose message sync partway, and `read()` stops at the first malformed message. In the 2 measured, valid messages resume after 13 and 133 stray bytes and run to the end of the file. Resyncing could scan forward for a long chain of messages that parse exactly. Rare enough to wait.
+- Check if kills and vehicle manipulation by admins is handled correctly

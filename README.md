@@ -46,11 +46,11 @@ for msg in prd.read("tracker.PRdemo"):
             print(f"{names.get(a, a)} killed {names.get(v, v)} with {w}")
 ```
 
-`prd.read(path)` opens a demo file and yields its messages; `prd.parse(data)` does the same for bytes already decompressed. Message types: [Messages](https://bonvious.github.io/prdemos/api/messages/). Reading: [Reader](https://bonvious.github.io/prdemos/api/reader/), [Parser](https://bonvious.github.io/prdemos/api/parser/).
+`prd.read(path)` opens a demo file and yields its messages; `prd.parse(data)` does the same for bytes already decompressed. Message types and their fields: [API reference](https://bonvious.github.io/prdemos/reference/).
 
 ### Game state (in development)
 
-`prd.GameState.read(path)` walks a demo one frame at a time and keeps the players, vehicles, FOBs, rallies and flags as of the current frame. Details: [the game state guide](https://bonvious.github.io/prdemos/api/game-state/).
+`prd.GameState.read(path)` walks a demo one frame at a time and keeps the players, vehicles, FOBs, rallies and flags as of the current frame. Details: [`GameState`](https://bonvious.github.io/prdemos/reference/#prdemos.GameState).
 
 ```python
 import prdemos as prd
@@ -64,7 +64,7 @@ print(len(state.players), "players,", len(state.fobs), "FOBs")
 
 ### Tickets module (in development)
 
-`prdemos.tickets.ledger(demo)` explains every ticket change of a round as a typed entry: who went down, who died, which vehicles and flags were lost, when a team bled, what is still unexplained. Details: [the tickets guide](https://bonvious.github.io/prdemos/api/tickets/).
+`prdemos.tickets.ledger(demo)` explains every ticket change of a round as a typed entry: who went down, who died, which vehicles and flags were lost, when a team bled, what is still unexplained. Details: [`prdemos.tickets`](https://bonvious.github.io/prdemos/reference/#prdemos.tickets).
 
 ```python
 from prdemos import tickets

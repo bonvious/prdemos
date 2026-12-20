@@ -62,11 +62,14 @@ def enemy_of(team: int) -> int:
 class VehicleSeat:
     """The vehicle a player is in, and their seat in it."""
 
-    id: int  # the vehicle's id, unique within the round
-    # A seat kind, not an index (`getPositionInVehicle`, realityvehicles.py:877):
-    # 0 the root object (driver or pilot), 1 a gun, cupola or UAV, 2 any other
+    id: int
+    """The vehicle's id, unique within the round."""
     seat_number: int
-    seat_name: str  # the seat's template name
+    """A seat kind, not an index (`getPositionInVehicle`, realityvehicles.py:877): 0 the
+    root object (driver or pilot), 1 a gun, cupola or UAV, 2 any other.
+    """
+    seat_name: str
+    """The seat's template name."""
 
 
 class Status(StrEnum):
@@ -77,10 +80,14 @@ class Status(StrEnum):
     written truncated, so a soldier up below 1 HP reads 0.
     """
 
-    UP = auto()  # soldier on its feet
-    DOWN = auto()  # man down, can be revived
-    DEAD = auto()  # spawn screen: after a death, or not spawned yet
+    UP = auto()
+    """Soldier on its feet."""
+    DOWN = auto()
+    """Man down, can be revived."""
+    DEAD = auto()
+    """On the spawn screen: after a death, or not spawned yet. The tracker's default."""
     DISCONNECTED = auto()
+    """Left the server."""
 
 
 class _Named:
@@ -119,45 +126,72 @@ class _Named:
 class Player(_Named):
     """A player of the round: the person, updated in place every frame.
 
-    Identity is the object itself: a reconnect brings back the same
-    `Player`, so a held reference always means the same person and `is`
-    compares people. The nick is the key: unique among connected players,
-    and kept when the prefix changes. Read-only for consumers: `GameState`
+    Identity is the object itself: a reconnect brings back the same `Player`, so a held
+    reference always means the same person and `is` compares people. Players are keyed
+    by nick, the name without the clan prefix: unique among connected players, and kept
+    when a player comes back under another prefix. Read-only for consumers: `GameState`
     writes it. Keep a `snapshot()` to remember how a player was.
 
-    Defaults are the tracker's own, so a field it never wrote holds its
-    default. The hash is often missing.
+    A field the tracker never wrote holds the tracker's own default: 0 for team, squad,
+    health and the score counters, `DEAD` for status. `GameState` clears the soldier,
+    vehicle and squad of a departed player, as the game does on leaving though the
+    tracker doesn't write it; team and score counters stay as last written.
     """
 
-    id: int  # slot now, or the last one after leaving; reused, so not an identity
-    name: str  # as written: `PREFIX nick`, or ` nick` (leading space) without a prefix
-    hash: str | None  # None when the server doesn't write it
-    team: int = 0  # 1 or 2, 0 before the first assignment
-    squad: int = 0  # 0 = no squad (commander if leader), 1-9 = squad
-    is_squad_leader: bool = False  # with squad 0: the commander
-    status: Status = Status.DEAD  # the tracker's default: not alive, no soldier
-    # As written, so trust `status` instead: 0-100 truncated (an up soldier
-    # below 1 HP reads 0), -2 down, 0 no soldier, -128 the game gave no value
+    id: int
+    """Slot now, or the last one after leaving. Slots are reused by other players, so
+    the id is not an identity: `GameState.player(id)` resolves a slot in the current
+    frame's messages.
+    """
+    name: str
+    """As written: `PREFIX nick`, or ` nick` (leading space) without a prefix."""
+    hash: str | None
+    """The player's hash, often missing: None when the server doesn't write it."""
+    team: int = 0
+    """1 or 2, 0 before the first assignment."""
+    squad: int = 0
+    """0 = no squad (commander if leader), 1-9 = squad."""
+    is_squad_leader: bool = False
+    """With squad 0: the commander."""
+    status: Status = Status.DEAD
+    """Where the soldier is. Trust it over `health`."""
     health: int = 0
-    vehicle: Vehicle | None = None  # None = on foot
-    seat_number: int | None = None  # set with `vehicle`; see `VehicleSeat`
-    seat_name: str | None = None  # set with `vehicle`
-    # The game's own counters, restored by the game when a player reconnects
+    """As written, so trust `status` instead: 0-100 truncated (an up soldier below 1 HP
+    reads 0), -2 down, 0 no soldier, -128 the game gave no value.
+    """
+    vehicle: Vehicle | None = None
+    """The live `Vehicle` the player is in; None on foot."""
+    seat_number: int | None = None
+    """Set with `vehicle`; see `VehicleSeat`."""
+    seat_name: str | None = None
+    """Set with `vehicle`."""
     score: int = 0
+    """The game's score counter, restored by the game when a player reconnects."""
     teamwork_score: int = 0
+    """The game's teamwork score counter, restored on reconnect."""
     kills: int = 0
-    deaths: int = 0  # skips teamkill victims, unlike tickets
-    # The vehicle's, when in one (realitytracker.py:521); written only when
-    # it moves, so up to an update old
+    """The game's kill counter, restored on reconnect."""
+    deaths: int = 0
+    """The game's death counter, restored on reconnect. Skips teamkill victims, unlike
+    tickets.
+    """
     position: Position | None = None
-    # Camera yaw in whole degrees as written, None before the first: the
-    # vehicle camera's when in one (realitytracker.py:529), written only when
-    # it changes. The game places a FOB 5 m along the placer's yaw
+    """Where the player is, None before the tracker wrote it: the vehicle's position
+    when in one (realitytracker.py:521). Written only when it moves, so up to an update
+    old. A snapshot keeps it, so a moving player gets a new snapshot nearly every frame.
+    """
     rotation: int | None = None
-    # The kit template the soldier wears, as written: None before the first.
-    # Written only while up (realitytracker.py:535) and kept through down and
-    # death, so read it with `status`: the kit last worn
+    """Camera yaw in whole degrees as written, None before the first: the vehicle
+    camera's when in one (realitytracker.py:529), written only when it changes. The game
+    places a FOB 5 m along the placer's yaw.
+    """
     kit: str | None = None
+    """The kit template the soldier wears, as written (`cf_officer`, `cf_medic_alt`):
+    None before the first. Written only while up (realitytracker.py:535) and kept
+    through down and death, so read it with `status`: on a dead player it is the kit
+    last worn. Leaving clears it. Not `KitAllocated`, which the game fires only for
+    limited kits, as requested rather than worn.
+    """
     # The last snapshot, until a field changes
     _snapshot: PlayerSnapshot | None = field(default=None, init=False, repr=False)
 
@@ -217,6 +251,7 @@ class PlayerSnapshot(_Named):
     status: Status = Status.DEAD
     health: int = 0
     vehicle: VehicleSeat | None = None
+    """The vehicle's id and the seat, never the live `Vehicle`; None on foot."""
     score: int = 0
     teamwork_score: int = 0
     kills: int = 0
@@ -233,24 +268,34 @@ _UNSET = object()  # no value yet: a field set for the first time
 class Vehicle:
     """A vehicle of the round, updated in place every frame.
 
-    The tracker knows a vehicle only once someone has entered it, or a
-    deployable once it is built (dev/facts.md). Identity is the
-    id: the tracker's counter, unique within the round and never reused.
-    Read-only for consumers: `GameState` writes it.
+    The tracker knows a vehicle only once someone has entered it, or a deployable once
+    it is built (dev/facts.md): a vehicle nobody entered is not in the state, and its
+    loss writes no message. Identity is the id: the tracker's counter, unique within the
+    round, never reused, and what raw messages refer to. Read-only for consumers:
+    `GameState` writes it.
     """
 
     id: int
-    name: str  # root template name, lowercased: `us_tnk_m1a2`
-    team: int = 0  # 1 or 2; set by the tracker's first update
-    health: int = 0  # as written: -1 a wreck, -128 the game gave no value
-    last_driver: Player | None = None  # last player in seat 0, kept after they leave
-    # The vehicle as of its `VehicleDestroyed` message, who was inside included;
-    # None while in play. The tracker also writes the message when a vehicle
-    # is removed without being destroyed, such as a deployable taken down
+    name: str
+    """Root template name, lowercased: `us_tnk_m1a2`."""
+    team: int = 0
+    """1 or 2; set by the tracker's first update."""
+    health: int = 0
+    """As written: -1 a wreck, -128 the game gave no value."""
+    last_driver: Player | None = None
+    """Last player in seat 0, kept after they leave."""
     destroyed: VehicleSnapshot | None = None
-    # Gone from the engine without a destruction, as on some despawns; the
-    # game takes no ticket for it
+    """The vehicle as of its `VehicleDestroyed` message, who was inside and their seats
+    included; None while in play. Taken at the message because the frame's
+    `PlayerUpdate`, written after it, already has the occupants out. The tracker also
+    writes the message when it removes a vehicle without a destruction: a deployable
+    taken down, or a vehicle that vanished.
+    """
     vanished: bool = False
+    """Gone from the engine without a destruction, as on some despawns: the tracker
+    found it gone at its own update and wrote `VehicleDestroyed` after the frame's
+    `PlayerUpdate`. No game event destroyed it, and the game takes no ticket for it.
+    """
     _occupants: list[Player] = field(default_factory=list, repr=False)
 
     @property
@@ -264,7 +309,7 @@ class Vehicle:
         return tuple(self._occupants)
 
     def snapshot(self) -> VehicleSnapshot:
-        """The vehicle as of now, frozen, with who is inside."""
+        """The vehicle as of now, frozen, occupants and last driver included."""
         return VehicleSnapshot(
             id=self.id,
             name=self.name,
@@ -286,7 +331,8 @@ class VehicleSnapshot:
     name: str
     team: int
     health: int
-    occupants: tuple[PlayerSnapshot, ...]  # each with their seat
+    occupants: tuple[PlayerSnapshot, ...]
+    """Each with their seat."""
     last_driver: PlayerSnapshot | None
 
     @property
@@ -304,27 +350,51 @@ class VehicleSnapshot:
 class Flag:
     """A control point of the round, updated in place every frame.
 
-    The tracker lists the flags once, at round start, and writes each
-    neutralize and capture after that. Read-only for consumers: `GameState`
-    writes it.
+    The tracker lists the flags once, at round start, and writes each neutralize and
+    capture after that; flags never move. Read-only for consumers: `GameState` writes
+    it.
+
+    On a known layer (see `ConfigFlag`) a flag also carries the game's objective
+    markers: `attackers`, `defender` and `bleed_target_for`. Players call a flag active
+    when it has any marker, attack or defend. The markers are set when the flags are
+    listed and after each owner change, as the game reruns them on every capture and
+    neutralize.
     """
 
-    id: int  # the map's ControlPointID
+    id: int
+    """The map's `ControlPointID`."""
     position: Position
     radius: int
-    owner: int  # 0 neutral, else the team holding it
-    # Who held it before it last went neutral; the game charges them when
-    # the other team captures (docs/tickets.md)
+    owner: int
+    """0 neutral, else the team holding it."""
     last_owner: int | None = None
-    # As the layer's config sets it; None when the layer is unknown: a
-    # custom map, another mode than AAS, or another game version
+    """The team that held it before it last went neutral, kept through the capture that
+    follows; None while it never has. The game takes tickets from it when the other team
+    captures (docs/tickets.md), so a flag neutral at the start costs nothing on its
+    first capture, and a flag won back by its owner costs nothing.
+    """
     config: ConfigFlag | None = None
-    # The teams with an attack marker on it now; None when the layer is
-    # unknown (docs/guides/game-state.md, Known layers)
+    """As the layer's config sets it; None when the layer is unknown: a custom map,
+    another mode than AAS, or another game version.
+    """
     attackers: frozenset[int] | None = None
-    # The attackers whose take would make the other team bleed (the game's
-    # `isBleedFlag`); None when the layer is unknown
+    """The teams with an attack marker on it now, empty when nobody attacks it; None
+    when the layer is unknown.
+
+    An attack marker is where a team can start a take; a take under way finishes even if
+    its flag loses the marker meanwhile, as the game checks only a flag at rest
+    (realityflags.py:238). Both teams can hold one on a neutral flag both can take. As
+    `updateObjectives` (gamemodes/cq.py:147): groups sort ascending, team 1 walks them
+    upward and team 2 downward, past each group it holds whole; the next group is its
+    attack group, none past the last. A team attacks the flags of that group and of
+    group 99 that it does not hold, mains excepted. A layer without groups has no
+    markers, group 99 included.
+    """
     bleed_target_for: frozenset[int] | None = None
+    """The attackers whose take of the flag would make the other team bleed
+    (`isBleedFlag`, realityflags.py:105); None when the layer is unknown. The game shows
+    them with its "revealed" markers, a name shared with insurgency caches.
+    """
 
     @property
     def defender(self) -> int | None:
@@ -340,65 +410,101 @@ class Flag:
 class Fob:
     """A forward outpost of the round, from its `FobAdd` to its `FobRemove`.
 
-    Identity is the id: the engine's object id, never reused within a round
-    (no repeat in 80 demos). Read-only for consumers: `GameState` writes it.
+    Identity is the id: the engine's object id, never reused within a round (no repeat
+    in 80 demos). The demo starts with every FOB standing then. It writes no builder and
+    no spawns, and does not say why a FOB was removed. Read-only for consumers:
+    `GameState` writes it.
     """
 
     id: int
-    team: int  # 1 or 2
-    position: Position  # never moves
-    # When the tracker wrote it: on the engine creating it, or at the demo's
-    # start for one standing then, so an add at the start is not a build
+    team: int
+    """1 or 2."""
+    position: Position
+    """Never moves."""
     added: float
-    removed: float | None = None  # when the tracker wrote its removal; None standing
+    """When the tracker wrote it, in seconds like `GameState.time`: on the engine
+    creating it, or at the demo's start for one standing then, so an add at the start is
+    not a build.
+    """
+    removed: float | None = None
+    """When the tracker wrote its removal; None while standing."""
 
 
 @dataclass(slots=True, eq=False, kw_only=True)
 class Rally:
     """A squad's rally point, from its `RallyAdd` to its `RallyRemove`.
 
-    One per squad at a time: the game deletes a squad's rally before placing
-    its next (realityrally.py:658, 666). Squad 0 is the commander's rally.
-    Read-only for consumers: `GameState` writes it.
+    One per squad at a time: the game deletes a squad's rally before placing its next
+    (realityrally.py:658, 666). Squad 0 is the commander's rally. Unlike FOBs, a rally
+    standing when the demo starts is never written: the tracker's dump of standing
+    rallies fails and its removal is skipped, so such a rally is missing from the state.
+    Demos that start with the round have none. Read-only for consumers: `GameState`
+    writes it.
     """
 
     team_squad: TeamSquad
-    position: Position  # never moves
-    added: float  # when the tracker wrote it
-    removed: float | None = None  # when the tracker wrote its removal; None standing
+    position: Position
+    """Never moves."""
+    added: float
+    """When the tracker wrote it, in seconds like `GameState.time`."""
+    removed: float | None = None
+    """When the tracker wrote its removal; None while standing."""
 
 
 class GameState(Iterator[tuple[Message, ...]]):
     """The state of a round as of the current frame.
 
-    An iterator, not an iterable: each `next()` walks the demo one step
-    forward, applies its messages and returns them, so the state is
-    consistent between steps. Single pass, no seeking: a second loop
-    continues where the first stopped, as a replay would apply the same
-    messages twice.
+    `GameState.read(path)` reads a demo file; `GameState(messages)` takes messages
+    already read, such as `parse(data)` or a filtered stream. A frame is everything
+    between two `Ticks` messages.
+
+    An iterator, not an iterable: each `next()` walks the demo one step forward, applies
+    its messages and returns them, so the state is consistent between steps. Single
+    pass, no seeking: a second loop continues where the first stopped, as a replay would
+    apply the same messages twice. The messages a step returns are that frame's events,
+    such as a `Kill` or a `FobAdd`, already applied; name the loop variable `_` when you
+    don't need them.
+
+    `Player`, `Vehicle` and `Flag` are live: updated in place, so a held one is always
+    current. Their `snapshot()` keeps how one was at a moment.
+
+    ```python
+    state = prd.GameState.read("tracker.PRdemo")
+    peak = 0
+    for _ in state:  # step frame by frame
+        peak = max(peak, len(state.players))
+    print(peak, "players at most;", len(state.round_fobs), "FOBs")
+    ```
     """
 
     def __init__(self, messages: Iterable[Message]) -> None:
         self._steps = self._walk(messages)
         self._elapsed_ticks = 0  # sum of Ticks.ticks so far
-        self.frame = 0  # number of Ticks messages seen
-        self.time = 0.0  # seconds since the first message of the demo
+        self.frame = 0
+        """The current frame: the number of `Ticks` messages seen."""
+        self.time = 0.0
+        """Seconds since the first message of the demo."""
         self._players: dict[int, Player] = {}  # slot id -> current holder
         self._everyone: dict[str, Player] = {}  # nick -> player, departed included
-        # Every fob of the round by id, removed ones included; read-only for
-        # consumers. `fobs` is the ones standing now
         self.round_fobs: dict[int, Fob] = {}
-        # Every rally of the round in order of placing, removed ones included;
-        # read-only for consumers. `rallies` is the ones standing now
+        """Every FOB of the round by id, removed ones included: read it, don't change
+        it. `fobs` is the ones standing now.
+        """
         self.round_rallies: list[Rally] = []
+        """Every rally of the round in order of placing, removed ones included: read it,
+        don't change it. `rallies` is the ones standing now.
+        """
         self._rallies: dict[TeamSquad, Rally] = {}  # standing, by squad
-        # Every vehicle of the round by id, destroyed ones included; read-only
-        # for consumers. `vehicles` is the ones in play now
         self.round_vehicles: dict[int, Vehicle] = {}
+        """Every vehicle of the round by id, destroyed ones included: read it, don't
+        change it. `vehicles` is the ones in play now.
+        """
         self._flags: dict[int, Flag] = {}  # id -> flag, in the tracker's order
         self._map: MapInfo | None = None  # from ServerDetails
-        # The map grid, from ServerDetails; None if the demo omits the map size
         self.grid: MapGrid | None = None
+        """The map grid, from `ServerDetails.map_size`; None if the demo omits the map
+        size.
+        """
         # The round clock's start: time limit plus briefing, from ServerDetails
         self._clock_start: float | None = None
         # The flags' configs by id; None until listed or when unknown
@@ -478,9 +584,16 @@ class GameState(Iterator[tuple[Message, ...]]):
     def bleeding_team(self) -> int | None:
         """The team the flags make bleed now, 0 for none; None when unknown.
 
-        Unknown before the flags are listed and on an unknown layer. Ignores
-        the game's 10-minute delay, as the state does not know the round's
-        start: the ledger applies it.
+        Unknown before the flags are listed and on an unknown layer. Each team sums the
+        area value its config gives it over the flags it holds; a team bleeds when the
+        enemy's sum is at least 100 and larger than its own (docs/tickets.md, Ticket
+        bleed), so only one team can. Ignores the game's 10-minute delay, as the state
+        does not know the round's start: the ledger applies it.
+
+        It misses two cases the demo does not show: a flag being drained back leaves
+        both sums, so the game can stop a bleed before the flag falls, and a team with
+        no flag and no soldier alive bleeds at the end rate, as when a capturable main
+        falls.
         """
         return self._bleeding_team
 

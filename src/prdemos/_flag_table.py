@@ -29,25 +29,37 @@ ALWAYS_CAPTURABLE = 99
 
 @dataclass(frozen=True, slots=True)
 class ConfigFlag:
-    """A flag as its layer's config sets it.
+    """A flag as its layer's config sets it, from the table prdemos ships.
 
-    The defaults are the game's for a property the config leaves unset, and
-    the table leaves a property out when it has its default.
+    The table holds the stock AAS layers, the maps in the official map gallery's list,
+    read from the game's configs. A round's layer is known when its flags fit the table:
+    each flag at its config position (2 m tolerance, the demo writes whole metres),
+    every main present, and the flags one pick the game could make (route 0 plus one
+    random route, each group's kept count). The tracker lists only the flags the game
+    kept, so the picks show in the demo. Custom maps, other modes and older layouts are
+    unknown.
+
+    The defaults are the game's for a property the config leaves unset, and the table
+    leaves a property out when it has its default.
     """
 
     position: tuple[float, float, float]
-    # Bleed weight the flag gives team 1, team 2 when holding it
     area: tuple[int, int] = (0, 0)
-    # Tickets team 1, team 2 lose when it is captured from them; None is
-    # the mode's default
+    """Bleed weight the flag gives team 1, team 2 when holding it."""
     cost: tuple[int, int] | None = None
-    # From `supplyGroupId`: place in the capture order (below 1 is none),
-    # how many of the group the game keeps, and the route
+    """Tickets team 1, team 2 lose when it is captured from them; None is the mode's
+    default.
+    """
     group: int = 0
+    """From `supplyGroupId`: the flag's place in the capture order, below 1 for none."""
     keep: int = 0
+    """From `supplyGroupId`: how many flags of the group the game keeps."""
     route: int = 0
-    # `unableToChangeTeam`: a main
+    """From `supplyGroupId`: the flag's route; the game keeps route 0 and one random
+    other.
+    """
     uncapturable: bool = False
+    """`unableToChangeTeam`: a main."""
 
 
 type Layer = dict[int, ConfigFlag]

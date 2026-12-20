@@ -66,6 +66,26 @@ class MapGrid:
 
     `map_size` is the map's width in km as the demo gives it: 1, 2, 4 or 8.
     `GameState.grid` holds the grid of the demo being read.
+
+    The grid follows the official map gallery: 13 by 13 squares of 75 m per km of map
+    size (300 m on a 4 km map), centred on the map, columns `A` to `M` west to east,
+    rows 1 to 13 north to south. Keypads split a square in thirds, laid out as a numeric
+    keypad. The game's own grid helper (`getCoordinates`, realitycore.py:515) makes
+    squares 0.1% larger, about 2 m off at the grid's edge on a 4 km map.
+
+    prdemos extends the grid in two unofficial ways: the margin of a third of a square
+    that the drawn grid leaves on each edge, and subkeypads, which split a keypad as
+    keypads split a square: 33 m on a 4 km map, 8 m on a 1 km map, both well above the
+    error of the demo's whole metres.
+
+    ```python
+    state = prd.GameState.read("tracker.PRdemo")
+    for messages in state:
+        for msg in messages:
+            match msg:
+                case prd.FobAdd(position=pos) if state.grid:
+                    print(state.grid.ref(pos))  # C7 kp3
+    ```
     """
 
     map_size: float

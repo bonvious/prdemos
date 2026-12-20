@@ -49,7 +49,7 @@ In `tests/test_tickets.py`, through `play`:
 
 ## Docs
 
-- `docs/guides/tickets.md`: `VehicleLoss` row gains `weapon` and the rule.
+- `VehicleLoss` docstring gains `weapon` and the rule.
 - `issues/backlog.md`: drop the item.
 
 ## Consumers

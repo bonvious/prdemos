@@ -9,11 +9,28 @@ from prdemos._parser import DemoError, parse
 
 
 def read(path: str | Path, limit: int | None = None) -> Iterator[Message]:
-    """Yield parsed messages from a PRdemo file.
+    """Yield the messages of a PRdemo file, in file order.
 
-    A damaged file, such as a demo cut off by a server crash, yields every
-    whole message before the damage, then raises DemoError. A partial last
-    message is dropped.
+    `path` is a `str` or `Path`. `limit` stops after that many messages, None reads to
+    the end. It counts yielded messages, not protocol messages, so it can fall between
+    the messages one protocol message splits into (see `parse`).
+
+    The whole file is read and decompressed when iteration starts, so memory use follows
+    the demo's decompressed size. Messages are parsed one at a time as the caller loops,
+    so stopping early skips parsing the rest.
+
+    A damaged file, such as a demo cut off by a server crash, yields every whole message
+    before the damage, then raises `DemoError`. A partial last message is dropped. An
+    intact demo without `RoundEnd` is not an error: that is how a round the server
+    didn't finish looks.
+
+    ```python
+    messages = []
+    try:
+        messages.extend(prd.read("tracker.PRdemo"))
+    except prd.DemoError as e:
+        print(f"damaged, kept {len(messages)} messages: {e}")
+    ```
     """
     raw = Path(path).read_bytes()
     decompressor = zlib.decompressobj()

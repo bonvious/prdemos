@@ -1,16 +1,66 @@
-"""Ticket ledger: every ticket change of a round as a typed entry.
+"""Ticket ledger: every ticket change of a round, and what caused it.
 
-Anchored on `Tickets` messages. The game writes one per discrete ticket change
-with the new remaining count only. The entries made from one message add up to
-its delta, the difference from the previous message of that team (or from the
-round's start count). A message usually yields one entry; a known cost plus
-bleed drift yields two. Game rules: docs/tickets.md. Design:
-issues/2026-12-13_ticket-ledger/design.md.
+`ledger(demo)` reads a whole round and returns a frozen `Ledger`: its `entries`, one per
+ticket change with its cause, and `uncharged`, the losses no ticket charged. The ledger
+holds facts only: summing by team, squad or player, and choosing who gets credit, is up
+to the caller. Game rules behind it: docs/tickets.md.
 
-`ledger()` is the only door. Behind it `_TicketTracer` walks the round once,
-frame by frame, and charges each ticket to the soldier status change, the
-vehicle loss or the flag capture that cost it. Area attacks come later and
-stay `Unexplained` until then.
+```python
+from prdemos import tickets
+
+for entry in tickets.ledger("tracker.PRdemo").entries:
+    match entry.cause:
+        case tickets.Down(victim=v, attacker=a, weapon=w):
+            print(entry.time, v.nick, "down by", a.nick if a else "?", w)
+        case tickets.FlagLoss(flag=f, capturing_team=t):
+            print(entry.time, "flag", f, "taken by team", t)
+        case tickets.Unexplained(candidates=c):
+            print(entry.time, entry.delta, [p.nick for p in c])
+```
+
+How a ticket is traced:
+
+- Every `Tickets` message yields entries that add up to its delta. The tracker writes
+  the remaining count only, so bleed since the team's previous message folds into it.
+- Each soldier status change that costs a ticket waits for one: up to down, up to dead
+  (two tickets), down to dead, and leaving while up or down. The ticket comes in the
+  change's frame or up to 2 frames later; a loss still uncharged after that goes to
+  `uncharged`.
+- A ticket right after a `Kill` is that victim's `Down`. A ticket right after a
+  `VehicleDestroyed` of its team's vehicle is that `VehicleLoss`, charged the game's
+  cost (`ticket_cost`). A ticket right before the `FlagUpdate` of a capture is that
+  `FlagLoss`, when the flag's `last_owner` pays. Bleed folded into a vehicle's or a
+  flag's message is split off as drift.
+- The team's other -1 tickets of a frame are charged to its uncharged losses when the
+  counts match one to one; every -1 is interchangeable, so which ticket goes to whom
+  does not matter. When the counts differ, nothing is guessed: each ticket is
+  `Unexplained` with the waiting players as candidates, and those losses are never
+  charged alone afterwards.
+- A ticket is final at the end of its frame, so entries come in ticket order (frame,
+  then message) without sorting.
+- After a team reaches 0 tickets, the game plays on for about 5 s without taking any.
+  Tickets later in the frame of the zero are still taken.
+
+Bleed is judged at each of the team's `Tickets` messages, from 10 minutes after
+briefing, or from briefing on the 13 AAS layers of the game's old bleed system. On a
+known layer (see `ConfigFlag`) it follows the game's own rule,
+`GameState.bleeding_team`. On an unknown layer it follows the last-flag rule: a team
+bleeds when every flag but its mains is the enemy's, a neutral flag the enemy held
+before counting as the enemy's. A team's mains are its flags at round start with the
+smallest radius, ties included. Drift on top of a traced ticket of a bleeding team is
+`Bleed`, otherwise `Unexplained`. A ticket without its `Kill` counts as a soldier's when
+it is -1, or more while the team bleeds.
+
+Missed bleed shows as `Unexplained`. On any layer: bleed that stops before the team's
+next ticket, as when the team starts draining its bleed flag back. On unknown layers
+also: an uncapturable flag bigger than the mains, as on the Falklands, taken for a flag
+the team holds; layers whose area values do not follow the last flag; bleed while a flag
+the enemy never held is neutral.
+
+Not traced yet, so `Unexplained`: mode-specific changes (area attacks, insurgency
+caches, outposts); the loss of a vehicle nobody ever entered, which the tracker never
+knew; the death ticket after a down written with health 0, which reads as dead. Coop and
+vehicle warfare are not supported.
 """
 
 import math
@@ -97,18 +147,24 @@ class Down:
     an outright death also starts with a `Down`.
     """
 
-    frame: int  # when the status change was seen; its ticket may come later
-    time: float  # seconds since the first message of the demo, staging included
+    frame: int
+    """When the status change was seen; its ticket may come later."""
+    time: float
+    """Seconds since the first message of the demo, staging included."""
     victim: PlayerSnapshot
-    attacker: PlayerSnapshot | None  # from the Kill; None without one
-    # the Kill's weapon template; None when unknown: no Kill,
-    # or the tracker wrote '?' because the game gave no weapon
+    attacker: PlayerSnapshot | None
+    """From the Kill; None without one."""
     weapon: str | None
-    revivable: bool  # False when killed outright: no revive was possible
-    # The vehicle and seat the victim was in the frame before; None on foot.
-    # The game takes a dead soldier out of their vehicle in the frame of the
-    # drop, so `victim` is never in one
+    """The Kill's weapon template; None when unknown: no Kill, or the tracker wrote '?'
+    because the game gave no weapon.
+    """
+    revivable: bool
+    """False when killed outright: no revive was possible."""
     seat: VehicleSeat | None
+    """The vehicle and seat the victim was in the frame before; None on foot. The game
+    takes a dead soldier out of their vehicle in the frame of the drop, so `victim` is
+    never in one.
+    """
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -119,14 +175,19 @@ class Death:
     while up or down.
     """
 
-    frame: int  # when the status change was seen; its ticket may come later
-    time: float  # seconds since the first message of the demo, staging included
-    victim: PlayerSnapshot  # a leaver as of the frame before leaving
-    # The Down that began this life's end, with its attacker and weapon.
-    # None when up then leave, or when the soldier was already down as the
-    # demo first saw them. A revive ends the Down: it never carries over.
+    frame: int
+    """When the status change was seen; its ticket may come later."""
+    time: float
+    """Seconds since the first message of the demo, staging included."""
+    victim: PlayerSnapshot
+    """A leaver as of the frame before leaving."""
     down: Down | None
-    disconnected: bool  # left the server; up then leave has no Down before it
+    """The Down that began this life's end, with its attacker and weapon. None when up
+    then leave, or when the soldier was already down as the demo first saw them. A
+    revive ends the Down: it never carries over.
+    """
+    disconnected: bool
+    """Left the server; up then leave has no Down before it."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -137,38 +198,46 @@ class VehicleLoss:
     `Death` of their own in the same frame.
     """
 
-    frame: int  # the VehicleDestroyed message's
-    time: float  # seconds since the first message of the demo, staging included
-    # As of the loss: occupants with their seats, and the last driver
+    frame: int
+    """The VehicleDestroyed message's."""
+    time: float
+    """Seconds since the first message of the demo, staging included."""
     vehicle: VehicleSnapshot
-    attacker: PlayerSnapshot | None  # who destroyed it; None when the game gave no one
+    """The vehicle as of the loss: occupants with their seats, and the last driver, the
+    last player in seat 0, inside or not.
+    """
+    attacker: PlayerSnapshot | None
+    """Who the game credits; None when it gave no one."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class FlagLoss:
     """A flag the team held, captured by the enemy after neutralizing it.
 
-    Charged the game mode's cost: 30 on AAS, 10 on skirmish. A map can
-    override a flag's cost, which the demo does not carry; such maps are not
-    supported.
+    Charged the game mode's cost: 30 on AAS, 10 on skirmish; bleed folded into the
+    message is split off as drift. A map can override a flag's cost, which the demo does
+    not carry; such maps are not supported.
 
-    The cappers are whom the game paid capture score in the capture's frame:
-    the capturing team's players in the flag's trigger (`onCPCaptured`,
-    realityscoring.py:544). The tracker writes no capture list, but it
-    writes teamwork score, so a jump of 50 or more names a capper; squad
-    leader and commander bonuses only add to it. When the team takes several
-    flags in one frame, each capper goes to the nearest. Misses, all rare:
-    a squad leader outside the trigger whose 5 nearby squad mates capped
-    gets 60 in bonuses and reads as a capper; so does a player paid 50 for
-    something else in that frame; and a server that scores no teamwork
-    gives no cappers.
+    The cappers are whom the game paid capture score in the capture's frame: the
+    capturing team's players in the flag's trigger (`onCPCaptured`,
+    realityscoring.py:544). The tracker writes no capture list, but it writes teamwork
+    score, so a jump of 50 or more names a capper; squad leader and commander bonuses
+    only add to it. When the team takes several flags in one frame, each capper goes to
+    the nearest. Misses, all rare: a squad leader outside the trigger whose 5 nearby
+    squad mates capped gets 60 in bonuses and reads as a capper; so does a player paid
+    50 for something else in that frame; a server that scores no teamwork gives no
+    cappers; and a player who joined in the capture's frame is left out.
     """
 
-    frame: int  # the capture's FlagUpdate message's
-    time: float  # seconds since the first message of the demo, staging included
-    flag: int  # the map's ControlPointID; `GameState.flag(id)` has where it is
+    frame: int
+    """The capture's FlagUpdate message's."""
+    time: float
+    """Seconds since the first message of the demo, staging included."""
+    flag: int
+    """The map's ControlPointID; `GameState.flag(id)` has where it is."""
     capturing_team: int
-    cappers: tuple[PlayerSnapshot, ...]  # as of the capture
+    cappers: tuple[PlayerSnapshot, ...]
+    """As of the capture."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -191,18 +260,32 @@ class Unexplained:
     because the discrete amount is not written.
     """
 
-    candidates: tuple[PlayerSnapshot, ...] = ()  # players one of whom it may be
+    candidates: tuple[PlayerSnapshot, ...] = ()
+    """Players one of whom it may be."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Entry:
-    """One ticket change and what caused it."""
+    """One ticket change and what caused it.
 
-    frame: int  # index of the frame holding the Tickets message
-    time: float  # seconds since the first message of the demo, staging included
-    team: int  # team whose tickets changed: 1 = opfor, 2 = blufor (see ServerDetails)
-    delta: int  # signed change, negative for a loss
-    remaining: int  # the team's tickets after the change, clamped at 0
+    Match on `entry.cause`, or on `Entry(cause=Down(...))` to bind ticket and cause
+    fields at once. A loss (`Down`, `Death`, `VehicleLoss`, `FlagLoss`) has its own
+    `frame` and `time`: for a soldier, when the status change was seen, up to 2 frames
+    before its ticket; for a vehicle, its `VehicleDestroyed`; for a flag, its capture's
+    `FlagUpdate`, both in the ticket's frame. Players in causes are `PlayerSnapshot`s as
+    of the event, so team, squad and seat are those at that moment.
+    """
+
+    frame: int
+    """Index of the frame holding the Tickets message."""
+    time: float
+    """Seconds since the first message of the demo, staging included."""
+    team: int
+    """Team whose tickets changed: 1 = opfor, 2 = blufor (see ServerDetails)."""
+    delta: int
+    """Signed change, negative for a loss."""
+    remaining: int
+    """The team's tickets after the change, clamped at 0."""
     cause: Down | Death | VehicleLoss | FlagLoss | Bleed | Unexplained
 
 
@@ -210,12 +293,21 @@ class Entry:
 class Uncharged:
     """A loss no ticket charged: a sign something went off.
 
-    The game takes no ticket once a team hits 0, so losses that may fall in
-    that time are left out. Not an entry: it changed no ticket count.
+    Soldiers whose wait ran out, costed vehicles with no ticket right after their
+    `VehicleDestroyed`, and charged captures with no ticket right before their
+    `FlagUpdate`. The loss is the same object an entry's cause would be, so one `match`
+    handles both. Not an entry: it changed no ticket count.
+
+    The game takes no ticket once a team hits 0, so losses that may fall in that time
+    are left out. The cut starts at the first `Tickets` at 0 or below; a round that ends
+    by bleed writes no such message, so its last seconds are not cut.
     """
 
     loss: Down | Death | VehicleLoss | FlagLoss
-    candidate: bool  # offered with others to an `Unexplained`, maybe its ticket
+    candidate: bool
+    """True when the loss was offered with others to an `Unexplained` ticket, which may
+    have been its own.
+    """
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -225,14 +317,17 @@ class Ledger:
     Facts only: summing and attributing the entries is up to the caller.
     """
 
-    entries: tuple[Entry, ...]  # in ticket position order: frame, message
-    uncharged: tuple[Uncharged, ...]  # losses no ticket charged, oldest first
+    entries: tuple[Entry, ...]
+    """In ticket position order: frame, message."""
+    uncharged: tuple[Uncharged, ...]
+    """Losses no ticket charged, oldest first."""
 
 
 def ledger(demo: str | Path | Iterable[Message]) -> Ledger:
     """Read a whole demo and explain its ticket changes.
 
-    `demo` is a path to a PRdemo file or a stream of parsed messages.
+    `demo` is a path to a PRdemo file or a stream of parsed messages. Eager: one pass
+    over the round, nothing streamed.
     """
     messages = read(demo) if isinstance(demo, str | Path) else demo
     return _TicketTracer(messages).trace()
@@ -248,8 +343,10 @@ class _Pending:
     """
 
     loss: Down | Death
-    killed: bool = False  # Down: a Kill named this victim, so its ticket follows it
-    shared: bool = False  # offered with others to fewer tickets: never paired alone
+    killed: bool = False
+    """Down: a Kill named this victim, so its ticket follows it."""
+    shared: bool = False
+    """Offered with others to fewer tickets: never paired alone."""
 
     @property
     def victim(self) -> PlayerSnapshot:
@@ -271,11 +368,16 @@ class _TicketChange:
     frame: int
     time: float
     team: int
-    before: int  # clamped at 0
-    after: int  # clamped at 0
-    killed: str | None  # nick of the victim of the Kill written right before
-    paired: _EventLoss | None  # the loss its message order pairs it with
-    bleeding: bool  # the team bled when the message was written
+    before: int
+    """Clamped at 0."""
+    after: int
+    """Clamped at 0."""
+    killed: str | None
+    """Nick of the victim of the Kill written right before."""
+    paired: _EventLoss | None
+    """The loss its message order pairs it with."""
+    bleeding: bool
+    """The team bled when the message was written."""
 
     @property
     def delta(self) -> int:
@@ -293,6 +395,9 @@ class _TicketChange:
         )
 
 
+# `ledger()` is the only door. Behind it `_TicketTracer` walks the round once, frame
+# by frame, and charges each ticket to the soldier status change, the vehicle loss or
+# the flag capture that cost it. Design: issues/2026-12-13_ticket-ledger/design.md.
 class _TicketTracer:
     """Walks a round once and traces each ticket back to what cost it.
 
