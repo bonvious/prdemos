@@ -31,3 +31,6 @@ docs:
 # Build the docs site into site/
 docs-build:
     uv run --group docs zensical build --clean
+
+actionlint:
+    uvx --from actionlint-py actionlint
