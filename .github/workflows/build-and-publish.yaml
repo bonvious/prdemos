@@ -1,4 +1,4 @@
-name: Check quality and build prdemos
+name: Check, build and publish
 on:
   push:
     branches: 
@@ -7,6 +7,7 @@ on:
 
 jobs:
   check-quality-and-build:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -22,5 +23,20 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
+          name: release-dist
           path: dist/
-
+  
+  publish:
+    needs: check-quality-and-build
+    if: github.event_name == 'workflow_dispatch'  ## maybe make it a step? avoids 2nd machine and upload, but i lose access to facts? 
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-dist
+          path: dist/
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
