@@ -1,9 +1,10 @@
 name: Check quality and build prdemos
 on:
   push:
-    branches: master
-    # tags:
-    #   - 'v*'
+    branches: 
+    - master
+  workflow_dispatch:
+
 jobs:
   check-quality-and-build:
     runs-on: ubuntu-latest
