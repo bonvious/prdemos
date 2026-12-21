@@ -27,8 +27,8 @@ jobs:
   
   publish:
     needs: check-and-build
-    if: github.event_name == 'workflow_dispatch'  ## maybe make it a step? avoids 2nd machine and upload, but i lose access to facts? 
     runs-on: ubuntu-latest
+    environment: pypi
     permissions:
       id-token: write
     steps:
