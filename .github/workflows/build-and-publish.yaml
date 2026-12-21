@@ -6,8 +6,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  check-quality-and-build:
-    if: github.event_name == 'push'
+  check-and-build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -27,7 +26,7 @@ jobs:
           path: dist/
   
   publish:
-    needs: check-quality-and-build
+    needs: check-and-build
     if: github.event_name == 'workflow_dispatch'  ## maybe make it a step? avoids 2nd machine and upload, but i lose access to facts? 
     runs-on: ubuntu-latest
     permissions:
