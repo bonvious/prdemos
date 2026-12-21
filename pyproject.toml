@@ -1,6 +1,6 @@
 [project]
 name = "prdemos"
-version = "0.2.0"
+version = "0.2.1"
 description = "Typed parser for Project Reality demo files (.PRdemo)"
 readme = "README.md"
 license = "MIT"
