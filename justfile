@@ -32,5 +32,7 @@ docs:
 docs-build:
     uv run --group docs zensical build --clean
 
-actionlint:
+pin-actions:
+    uvx gha-update
+lint-actions:
     uvx --from actionlint-py actionlint
