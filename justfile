@@ -4,7 +4,7 @@ test *args:
 test-v *args:
     uv run pytest -v {{args}}
 
-check:
+check: lint-actions
     uv run ty check
     uv run ruff check
     uv run ruff format --check
@@ -35,4 +35,5 @@ docs-build:
 pin-actions:
     uvx gha-update
 lint-actions:
-    uvx --from actionlint-py actionlint
+    uv run actionlint
+    uv run zizmor .github/workflows
