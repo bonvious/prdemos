@@ -34,6 +34,11 @@ docs-build:
 
 pin-actions:
     uvx gha-update
+# zizmor runs its online audits when a GitHub token is at hand, else offline
 lint-actions:
+    #!/usr/bin/env bash
+    set -euo pipefail
     uv run actionlint
+    token="${GH_TOKEN:-$(gh auth token 2>/dev/null || true)}"
+    if [ -n "$token" ]; then export GH_TOKEN="$token"; else unset GH_TOKEN; fi
     uv run zizmor .github/workflows
