@@ -6,9 +6,9 @@ Typed parser for Project Reality demo files (`.PRdemo`).
 
 Project Reality servers record each round to a `.PRdemo` tracker file: a zlib-compressed stream of game events. prdemos reads that stream and yields one typed dataclass per message. It has no runtime dependencies.
 
-Documentation: https://bonvious.github.io/prdemos/
+Documentation: [https://bonvious.github.io/prdemos/](https://bonvious.github.io/prdemos/)
 
-PyPI: https://pypi.org/project/prdemos/
+PyPI: [https://pypi.org/project/prdemos/](https://pypi.org/project/prdemos/)
 
 ## Requirements
 
