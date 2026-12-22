@@ -1,5 +1,7 @@
 # Tick naming
 
+Won't fix (2026-12-22): message classes mirror the protocol's names and the values as the writer writes them, so `Ticks`, `Ticks.ticks` and `ServerDetails.demo_time_per_tick` keep their names and units; conversions to frames and seconds live in `GameState`. Only the `Ticks` docstring wording changed.
+
 ## Summary
 
 "Tick" means two different things in prdemos:

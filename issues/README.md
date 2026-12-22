@@ -31,4 +31,4 @@ A spec with slice issues is a folder `YYYY-MM-DD_<topic>/` holding `spec.md`, op
 - Move the file into the nearest `closed/`, keeping its name. A finished slice moves into its spec folder's `closed/`; once only `spec.md` and `design.md` are left outside it, the whole spec folder moves into `issues/closed/`.
 - Deferred slice: move it out to a standalone issue in `issues/` and note in the spec where it went.
 - Won't fix: add a line in the body saying why, then close it.
-- A decision is filed straight into `closed/`.
+- A decision is filed into `closed/` once made; until then it is open like any other issue.

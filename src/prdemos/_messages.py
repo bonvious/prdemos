@@ -478,13 +478,16 @@ TICKS_UNIT_SECONDS = 0.04  # length of one `Ticks.ticks` unit (realitytracker.py
 
 @dataclass(slots=True)
 class Ticks:
-    """Advances the clock.
+    """Closes a frame: the messages since the previous Ticks are one frame.
 
-    Every message after it and before the next Ticks belongs to the new tick.
+    The tracker writes one per update, every `ServerDetails.demo_time_per_tick` seconds,
+    0.3 by default. `GameState.frame` counts them and `GameState.time` sums `ticks`.
     """
 
     ticks: int
-    """Game time since the previous Ticks, in 0.04 s units."""
+    """Game time since the previous Ticks, in 0.04 s units: 7 to 9 at the default
+    interval.
+    """
 
 
 # Unknown message (forward compatibility)

@@ -6,15 +6,13 @@ Issues that fit in one line, each starting with its type from `README.md`. Give 
 
 In order, files and lines together:
 
-1. `2026-12-12_refactor_tick-naming.md`
+1. `2026-12-14_decision_round-object.md`
 2. `2026-12-14_feature_round-outcome.md`
 3. `2026-12-16_design_vehicle-loss-weapon.md`
 4. Flag capture costs from the flag table, below.
-5. `Player.health` docstring, below.
 
 ## Lines
 
-- **bug** `Player.health` docstring says 0 is no soldier or an up soldier below 1 HP; 0 is also a down soldier (`dev/facts.md`).
 - **feature** Flag capture costs from the flag table: the ledger charges the mode's cost (30 on AAS) for every capture, but the config can set its own per losing team (`enemyTicketLossWhenCaptured`, `ConfigFlag.cost`). In stock AAS only Musa Qala 64 does: flags 503 and 512 cost team 1 nothing and team 2 one ticket.
 - **feature** Cut losses within 5.5 s before `RoundEnd` from `Ledger.uncharged`: a round that ends by bleed writes no `Tickets` at 0, so its free seconds are not cut (a 2025-02-13 Saaremaa pub lists 7 Downs from its last 3 s). The free window measured 4.7-5.4 s (`dev/tickets.md`, Round end).
 - **feature** Known or unknown layer on the round: an unknown layer shows only as None on `Flag.config`, `Flag.attackers` and `GameState.bleeding_team`, with no reason (custom map, older layout, other mode). A property on `GameState` with the layer match's reason, or a note on the `Ledger`, would let analyses tell which rule judged bleed.

@@ -156,8 +156,9 @@ class Player(_Named):
     status: Status = Status.DEAD
     """Where the soldier is. Trust it over `health`."""
     health: int = 0
-    """As written, so trust `status` instead: 0-100 truncated (an up soldier below 1 HP
-    reads 0), -2 down, 0 no soldier, -128 the game gave no value.
+    """As written, so trust `status` instead: 0-100 truncated, -2 down, -128 the game
+    gave no value. 0 is ambiguous: an up soldier below 1 HP, a down soldier written as
+    0, or no soldier.
     """
     vehicle: Vehicle | None = None
     """The live `Vehicle` the player is in; None on foot."""

@@ -78,7 +78,7 @@ The tracker writes on two channels (`realitytracker.py:10, 84, 121-132`):
 - **Events** (`Kill`, `Revive`, `Tickets`, `VehicleDestroyed`, flag changes) are written the moment the game fires them.
 - **State** (`PlayerUpdate`, `VehicleUpdate`: health, alive, seat, squad, position, score) is written as diffs once per update interval (`g_update_interval`, default 0.3 s), followed by a `Ticks` message.
 
-A frame is everything between two `Ticks` messages (called a tick elsewhere in prdemos; see the tick-naming issue). Rules that follow:
+A frame is everything between two `Ticks` messages. Rules that follow:
 
 - Events relative to events: exact order.
 - Events relative to state: up to one frame apart, in either direction.
