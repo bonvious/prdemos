@@ -366,7 +366,7 @@ class Flag:
     radius: int
     owner: int
     """0 neutral, else the team holding it."""
-    # onCPStatusChange, realityflags.py:357; evidence in dev/tickets.md, Sources
+    # onCPStatusChange, realityflags.py:357; evidence in dev/facts.md, Flags and bleed
     last_owner: int | None = None
     """The team that held it before it last went neutral, kept through the capture that
     follows; None while it never has. The game takes tickets from it when the other team
@@ -378,7 +378,7 @@ class Flag:
     another mode than AAS, or another game version.
     """
     # updateObjectives, gamemodes/cq.py:147; a take finishes, realityflags.py:238;
-    # evidence in dev/tickets.md, Attack markers
+    # evidence in dev/facts.md, Flags and bleed
     attackers: frozenset[int] | None = None
     """The teams with an attack marker on it now, empty when nobody attacks it; None
     when the layer is unknown. A team attacks the flags it does not hold in group 99 and
@@ -574,8 +574,8 @@ class GameState(Iterator[tuple[Message, ...]]):
             return None
         return str(timedelta(seconds=int(self.clock)))
 
-    # calcTicketLossForTeam, realitygamemode.py:160; evidence in dev/tickets.md,
-    # Ticket bleed
+    # calcTicketLossForTeam, realitygamemode.py:160; evidence in dev/facts.md,
+    # Flags and bleed
     @property
     def bleeding_team(self) -> int | None:
         """The team the flags make bleed now, 0 for none; None when unknown.

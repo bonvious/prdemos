@@ -1,0 +1,1 @@
+- Read `dev/README.md` and `dev/architecture.md` before changing docs or code.

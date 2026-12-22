@@ -4,7 +4,7 @@ Why the code is laid out as it is. What each module holds is in its docstrings.
 
 ## Layers
 
-Bytes become messages in three layers, each knowing only the one below: the reader decompresses a file, the parser splits and decodes bytes, the message dataclasses hold no format knowledge at all. `GameState` and `tickets` sit on top of the message stream and never touch bytes. The parser keeps no state between messages, so state lives in exactly one place: `GameState`, which applies the stream one frame at a time. The vehicle and faction tables stand apart, ported from the game's Python and used by whoever needs them.
+Bytes become messages in three layers, each knowing only the one below: the reader decompresses a file, the parser splits and decodes bytes, the message dataclasses hold no format knowledge at all. `GameState` and `tickets` sit on top of the message stream and never touch bytes. The parser keeps no state between messages, so state lives in exactly one place: `GameState`, which applies the stream one frame at a time. The vehicle and faction tables stand apart, ported from the game's Python and used by whoever needs them. Message classes take the spec's names and hold values as the writer writes them, raw units included; conversions live in `GameState`.
 
 ## Public API
 

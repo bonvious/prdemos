@@ -1,19 +1,24 @@
+# Run the tests; extra arguments go to pytest: just test -k kill
 test *args:
     uv run pytest {{args}}
 
+# Run the tests verbosely
 test-v *args:
     uv run pytest -v {{args}}
 
+# Check workflows, types, lint and format, changing nothing
 check: lint-actions
     uv run ty check
     uv run ruff check
     uv run ruff format --check
 
+# Fix types, lint and format where possible
 check-fix:
     uv run ty check --fix
     -uv run ruff check --fix
     uv run ruff format
 
+# Fix what can be fixed, then test
 quality: check-fix test
 
 # Build the wheel and sdist into dist/
@@ -32,9 +37,11 @@ docs:
 docs-build:
     uv run --group docs zensical build --clean
 
+# Update the workflows' actions to their latest releases, pinned by commit
 pin-actions:
     uvx gha-update
-# zizmor runs its online audits when a GitHub token is at hand, else offline
+
+# Lint the workflows; zizmor's online audits run only with a GitHub token at hand
 lint-actions:
     #!/usr/bin/env bash
     set -euo pipefail

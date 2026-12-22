@@ -10,9 +10,14 @@ Where do facts about the whole round live: server details (map, layer, `briefing
 - A `Round` object built from a demo, holding the whole-round facts, with the per-frame state beside it; `GameState` could then be named `State`.
 - Round facts as plain values returned by functions (`outcome(demo)`), no object.
 
-## Leaning
+## Decision (2026-12-22)
 
-None yet. The `Round` option reads best: "the state" is what is true at this frame, "the round" is what is true of the whole demo.
+No `Round` object for now; `GameState` stays the one object and keeps its name.
+
+- Start facts: `GameState.details`, the `ServerDetails` message itself, None before it. The ledger reads it instead of parsing `ServerDetails` again.
+- Outcome: a plain function over the message stream, so rounds can be filtered without walking `GameState`; `GameState.outcome` calls the same function and is None until `RoundEnd` or the end of the stream.
+- Accumulations (`round_fobs`, `everyone`, ...) and the round clock stay on `GameState`.
+- A `Round` may come later as the layer above that controls and re-runs game states; nothing needs it yet.
 
 ## Related
 

@@ -45,7 +45,7 @@ and is banned in one frame, a server that overrides the starting tickets, and bu
 layers that charge no tickets.
 """
 
-# The game rules above with their sources and measurements: dev/tickets.md
+# The game rules above with their sources and measurements: dev/facts.md
 
 import math
 from collections.abc import Iterable
@@ -395,7 +395,7 @@ class _TicketTracer:
         self._expired: list[_Pending] = []  # losses no ticket charged
         self._unpaired: list[_EventLoss] = []  # event losses no ticket charged
         # Frame of the first Tickets at 0 or below: the round is ending, and
-        # the game takes no ticket after it (dev/tickets.md, Round end)
+        # the game takes no ticket after it (dev/facts.md, Demo and round)
         self._ending: int | None = None
         self._flag_cost = 0  # what a captured flag costs in this round's mode
         self._bleed_allowed_from = 0.0  # demo time bleed can start
