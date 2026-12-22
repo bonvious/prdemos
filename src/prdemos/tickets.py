@@ -40,7 +40,9 @@ a bleeding team is `Bleed`. Missed bleed, such as bleed that stops before the te
 next ticket, shows as `Unexplained`.
 
 Not traced yet, so `Unexplained`: area attacks, insurgency caches, outposts, and
-vehicles nobody ever entered. Coop and vehicle warfare are not supported.
+vehicles nobody ever entered. Not supported: coop, vehicle warfare, a player who dies
+and is banned in one frame, a server that overrides the starting tickets, and bugged
+layers that charge no tickets.
 """
 
 # The game rules above with their sources and measurements: dev/tickets.md

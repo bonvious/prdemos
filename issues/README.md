@@ -6,7 +6,7 @@ Location is the only state: anything outside a `closed/` folder is open.
 
 ## Issues and backlog
 
-Both hold open work, and neither is a commitment: making a file promises nothing. A backlog line is an issue small enough for one line; give it a file once it needs room for evidence, a log or a plan. Records (decisions, grills, designs, spike findings) are exhaust kept for the record: close them the day they are settled.
+Both hold open work, and neither is a commitment: making a file promises nothing. A backlog line is an issue small enough for one line; give it a file once it needs room for evidence, a log or a plan. Each backlog line starts with its type in bold, from the table below. `backlog.md` opens with a Next list, the next few issues in order, files and lines together; nothing else is ordered. A known limit is not an issue: it goes in the docstring of the API it affects, or in `dev/facts.md`. Records (decisions, grills, designs, spike findings) are exhaust kept for the record: close them the day they are settled.
 
 ## Naming
 
@@ -22,6 +22,7 @@ Both hold open work, and neither is a commitment: making a file promises nothing
 | `design` | how something will be built, reviewed before building |
 | `spec` | what will be built, with user stories, broken into slices |
 | `decision` | a choice and its reasons, a record that is closed from the start |
+| `grill` | questions and answers from a design interview, a record |
 
 A spec with slice issues is a folder `YYYY-MM-DD_<topic>/` holding `spec.md`, optionally `design.md`, and numbered slices (`1-<title>.md`, ...). Inside the folder the file name is the type.
 

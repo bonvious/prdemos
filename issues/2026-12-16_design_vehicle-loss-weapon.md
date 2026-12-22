@@ -1,4 +1,4 @@
-# Plan: weapon of a vehicle loss
+# Design: weapon of a vehicle loss
 
 Status: planned 2026-12-16. Picks up the backlog item "`VehicleLoss` has no weapon".
 

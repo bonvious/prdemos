@@ -1,28 +1,31 @@
 # Backlog
 
-Issues that fit in one line. Give one a file when it needs more room.
+Issues that fit in one line, each starting with its type from `README.md`. Give one a file when it needs more than two sentences.
 
-- One-life events: a player who dies and is banned in one frame shows as one change (up to disconnected) for two tickets. Not supported; left out of samples.
-- Tickets overridden on the server (header says 650, play starts at 800 or 850): the first `Tickets` message jumps up. Not supported.
-- Moments still unexplained in the ticket case notes kept outside this repo: tickets without a status change, changes without a ticket.
-- `scripts/spikes/status_change_tickets.py` takes each team's baseline from its first `Tickets` message, so it never counts each team's first ticket. Use the `ServerDetails` tickets.
-- `tickets.py` comment "health 0: no soldier" is wrong: 0 is also an up soldier below 1 HP or a down soldier.
-- Reading and walking a demo runs at about 0.6 s per MB. Profile once it matters.
-- A down written with health 0 reads as dead in `Status`; one ticket in its frame instead of two would tell it apart.
-- Idea: tag a ticket with the nearest earlier unclaimed `Kill` of that team's victim in its frame, not only the message right before it. Same results on every demo measured (`dev/facts.md`: 1870 of 1887 adjacent, the rest cost nothing), and it survives a message ever written in between. Same rule for vehicles (nearest earlier `VehicleDestroyed`) and flags (nearest later `FlagUpdate`).
-- Proposal: a round that ends by bleed writes no `Tickets` at 0, so the free seconds before its `RoundEnd` are not cut from `Ledger.uncharged` (a 2025-02-13 Saaremaa pub lists 7 Downs from its last 3 s). Cut losses within 5.5 s before `RoundEnd`: the free window measured 4.7-5.4 s (`docs/tickets.md`, Round end).
-- Bugged Talbisah (`tracker_2026_04_22_talbisah_gpm_cq_32`): team 1 started at 4 tickets and about 330 downs cost nothing. Not supported. If needed for compatibility, detect it by server version and map name; the exact version is not recorded yet.
-- Check whether a player shot out of a vehicle keeps their seat in their `Down.victim`: the exit may be written in the same `PlayerUpdate` as the death, so the snapshot may already show them on foot.
-- The 4 "unexplained < -1 in a VehicleDestroyed frame" entries on Saaremaa 2025-02-13 are drift split off vehicle tickets; `scripts/spikes/vehicle_ledger_check.py` should skip drift that sits right before a `VehicleLoss` once bleed is traced.
-- Investigate the vanished truck on Burning Sands 2024-12-22 (`ger_trk_support`, id 31, team 2, frame 3955, about 21 min in): full health, no killer, `VehicleDestroyed` written after the frame's `PlayerUpdate`, no ticket. Why did the engine drop it: an abandoned-vehicle despawn, a map script, something else? Check who drove it last and where it stood, and how often vanished vehicles show up across more demos. The ledger skips it as `Vehicle.vanished`; this would turn that from a code reading into an observed rule.
-- `scripts/spikes/vehicle_ledger_check.py` should count vehicle tickets smaller than the table cost while the team had enough left: our cost is wrong for that vehicle (bleed only adds). `_emit_charged` gives such a ticket whole to the loss for it.
-- Flag capture costs from the flag table: the ledger charges the mode's cost (30 on AAS) for every capture, but the config can set its own per losing team (`enemyTicketLossWhenCaptured`, `ConfigFlag.cost`). In stock AAS only Musa Qala 64 does: flags 503 and 512 cost team 1 nothing and team 2 one ticket.
-- Known or unknown layer on the round: an unknown layer shows only as None on `Flag.config`, `Flag.attackers` and `GameState.bleeding_team`, with no reason (custom map, older layout, other mode). Idea: a property on `GameState` with the layer match's reason, or a note on the `Ledger`, so analyses can tell which rule judged bleed.
-- Investigate the -1 tickets left `Unexplained` with no candidates (30 in slice 7's 50-round run, `issues/2026-12-13_spike_ledger-hard-cases.md`): how many are health-0 downs and how many are losses of a vehicle nobody entered. The tracker writes nothing for a vehicle nobody ever entered, even when it existed, so its loss may be data the demo truly lacks.
-- `VehicleLoss` has no weapon, so an analysis cannot tell a vehicle killed by an area attack (the game credits it to whoever set the attack off) from one the attacker killed himself. The tracker's `VehicleDestroyed` holds only the killer id. A crewed vehicle could take the weapon of its occupants' `Down`s in the same frame; an empty one has nothing to take it from. Measured on one 101 min event round with 23 area attack tickets: no vehicle lost in an area attack frame, so low priority until a round shows one.
-- Speed, only if the ledger gets too slow: `PlayerSnapshot` holds the position, so a moving player drops `Player`'s cached snapshot nearly every frame, and the ledger snapshots every player every frame (`_record_losses`). On one Alliance AAS round that is 301,954 snapshots and 3.8 s, against 9,047 and 2.6 s with position left out of snapshots. Ideas: the ledger keeps only what it compares (status, teamwork score) per frame and snapshots a player only for a loss, keeping the previous frame's values for losses that need the player as of the frame before (a disconnect clears the squad); or positions go on the causes that need them (`Down`, `Death`, cappers) instead of on every snapshot. Position went into snapshots on purpose: a snapshot without it surprises users.
-- Improve FOB placer detection. The game knows who placed a FOB but the tracker does not write it. Matching the game's own rules (`realityassets.py`: commander or squad leader, officer or civilian kit, up, on foot, same team, FOB 5 m along their yaw) finds exactly one candidate for 99.4% of 846 FOBs in 50 rounds, several for 0.5% and none for one. Next: confirm the placement dummy's lifetime (`ASSET_DUMMY_TTL` = 3 s?) in the game's object files to pin the delay from request to `FobAdd` (about 5 s if the dummy lives its full TTL; the data gives only a lower bound, median 2.8 s), narrow the search window to it, and look into the FOB with no candidate. Could end as a placer on `Fob`.
-- Round clock leftovers (from the closed round-clock issue): `GameState` exposes `clock` but not the phase (staging or round), and the two-phase clock is not yet written up as a game fact in `docs/`.
-- The ledger stops at a team's 0 tickets but not at the clock reaching the round length (`issues/closed/2026-12-15_grill_ledger-implementation.md`, branch 4 decided both). `tickets.py` never reads `round_length`.
-- Resync past a desync: 4 of 26.7k demos measured are intact zlib but lose message sync partway, and `read()` stops at the first malformed message. In the 2 measured, valid messages resume after 13 and 133 stray bytes and run to the end of the file. Resyncing could scan forward for a long chain of messages that parse exactly. Rare enough to wait.
-- Check if kills and vehicle manipulation by admins is handled correctly
+## Next
+
+In order, files and lines together:
+
+1. `2026-12-12_refactor_tick-naming.md`
+2. `2026-12-14_feature_round-outcome.md`
+3. `2026-12-16_design_vehicle-loss-weapon.md`
+4. Flag capture costs from the flag table, below.
+5. `Player.health` docstring, below.
+
+## Lines
+
+- **bug** `Player.health` docstring says 0 is no soldier or an up soldier below 1 HP; 0 is also a down soldier (`dev/facts.md`).
+- **feature** Flag capture costs from the flag table: the ledger charges the mode's cost (30 on AAS) for every capture, but the config can set its own per losing team (`enemyTicketLossWhenCaptured`, `ConfigFlag.cost`). In stock AAS only Musa Qala 64 does: flags 503 and 512 cost team 1 nothing and team 2 one ticket.
+- **feature** Cut losses within 5.5 s before `RoundEnd` from `Ledger.uncharged`: a round that ends by bleed writes no `Tickets` at 0, so its free seconds are not cut (a 2025-02-13 Saaremaa pub lists 7 Downs from its last 3 s). The free window measured 4.7-5.4 s (`dev/tickets.md`, Round end).
+- **feature** Known or unknown layer on the round: an unknown layer shows only as None on `Flag.config`, `Flag.attackers` and `GameState.bleeding_team`, with no reason (custom map, older layout, other mode). A property on `GameState` with the layer match's reason, or a note on the `Ledger`, would let analyses tell which rule judged bleed.
+- **feature** `GameState` exposes `clock` but not the phase (staging or round), and the two-phase clock is not yet a fact in `dev/facts.md`.
+- **idea** Tag a ticket with the nearest earlier unclaimed `Kill` of that team's victim in its frame, not only the message right before it. Same results on every demo measured (`dev/facts.md`: 1870 of 1887 adjacent, the rest cost nothing), and it survives a message ever written in between; same rule for vehicles (nearest earlier `VehicleDestroyed`) and flags (nearest later `FlagUpdate`).
+- **idea** A down written with health 0 reads as dead in `Status`; one ticket in its frame instead of two would tell it apart.
+- **idea** Resync past a desync: 4 of 26.7k demos are intact zlib but lose message sync partway, and `read()` stops at the first malformed message; in the 2 measured, valid messages resume after 13 and 133 stray bytes, so scanning forward for a long chain of exactly parsing messages could resume. Rare enough to wait.
+- **refactor** Reading and walking a demo runs at about 0.6 s per MB. Profile once it matters.
+- **spike** Moments still unexplained in the ticket case notes kept outside this repo: tickets without a status change, changes without a ticket.
+- **spike** Check whether a player shot out of a vehicle keeps their seat in their `Down.victim`: the exit may be written in the same `PlayerUpdate` as the death, so the snapshot may already show them on foot.
+- **spike** The -1 tickets left `Unexplained` with no candidates (30 in slice 7's 50-round run, `2026-12-13_spike_ledger-hard-cases.md`): how many are health-0 downs and how many are losses of a vehicle nobody entered, which the tracker never writes.
+- **spike** Check whether kills and vehicle changes made by admins are handled correctly.
+- **spike** `scripts/spikes/status_change_tickets.py` takes each team's baseline from its first `Tickets` message, so it never counts each team's first ticket; use the `ServerDetails` tickets.
+- **spike** `scripts/spikes/vehicle_ledger_check.py` should skip drift right before a `VehicleLoss` once bleed is traced (the 4 "unexplained < -1 in a VehicleDestroyed frame" entries on Saaremaa 2025-02-13), and count vehicle tickets smaller than the table cost while the team had enough left: our cost is wrong for that vehicle, since bleed only adds.

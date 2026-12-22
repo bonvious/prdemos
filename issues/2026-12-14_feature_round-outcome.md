@@ -16,4 +16,5 @@ Sample of 40 archive demos: 34 decisive, 5 with `RoundEnd` and both teams above 
 ## Open questions
 
 - Where it lives: on `GameState` (`state.details`, `state.outcome`, set when the `RoundEnd` step is yielded, `None` before), or a `Round` object holding the fixed facts and owning the `GameState`. A `Round` would also be the natural home for "how did this demo end" without writing a loop.
+- The ledger stops at a team's 0 tickets but not at the clock reaching the round length (`issues/closed/2026-12-15_grill_ledger-implementation.md`, branch 4 decided both); `tickets.py` never reads `round_length`. A timeout outcome needs the same check.
 - Kills without a ticket (a bugged map had team 1 start at 4 tickets and 330 downs charge nothing): expose a count next to the outcome so analyses can spot broken rounds?
