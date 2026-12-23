@@ -6,8 +6,8 @@ The game knows who placed a FOB but the tracker does not write it. Matching the 
 
 ## Next
 
-- Confirm the placement dummy's lifetime (`ASSET_DUMMY_TTL` = 3 s?) in the game's object files to pin the delay from request to `FobAdd`: about 5 s if the dummy lives its full TTL; the data gives only a lower bound, median 2.8 s.
-- Narrow the search window to that delay.
+- Start from the score: the game pays the placer's squad 75 teamwork score 1 s before the `FobAdd` (a commander gets it alone, as command score), at most once per player in 300 s. In 100 AAS demos, 1,549 of 1,891 FOBs have exactly one squad paid, 17 have several and 325 none. The placer is whoever led that squad when the FOB was requested, up to 5 s before the `FobAdd`, not when it was paid: in 60 demos the leader changed or was gone in 4 of 1,001. The limit explains the unpaid ones: 194 of 197 had their nearest leader's squad paid within the 300 s before.
+- Use the position match only for the FOBs nobody was paid for, once its delay is known: `2026-12-23_spike_fob-placement-delay.md`.
 - Look into the FOB with no candidate.
 
 Could end as a placer on `Fob`.
